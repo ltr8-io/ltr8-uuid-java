@@ -70,13 +70,13 @@ class ParseTest {
                 arguments(VALID + " ", Reason.LENGTH, -1),
                 arguments(VALID + "\n", Reason.LENGTH, -1),
                 arguments("f81d4fae-", Reason.LENGTH, -1),
-                // A hyphen missing or elsewhere.
+                // A hyphen missing or elsewhere. U+2010 HYPHEN reads as one and is not the form's, which is U+002D.
                 arguments("f81d4fae7dec-11d0-a765-00a0c91e6bf6", Reason.SEPARATOR, 8),
                 arguments("f81d4fae-7dec11d0-a765-00a0c91e6bf6", Reason.SEPARATOR, 13),
                 arguments("f81d4fae-7dec-11d0a765-00a0c91e6bf6", Reason.SEPARATOR, 18),
                 arguments("f81d4fae-7dec-11d0-a76500a0c91e6bf6", Reason.SEPARATOR, 23),
                 arguments("f81d4fae_7dec_11d0_a765_00a0c91e6bf6", Reason.SEPARATOR, 8),
-                arguments("f81d4fae‐7dec-11d0-a765-00a0c91e6bf6", Reason.SEPARATOR, 8),
+                arguments("f81d4fae\u20107dec-11d0-a765-00a0c91e6bf6", Reason.SEPARATOR, 8),
                 arguments("f81d4fae--7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 9),
                 // A group short or long: the hyphen or digit found where the other belongs.
                 arguments("f81d4fa-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 7),
@@ -91,7 +91,11 @@ class ParseTest {
                 arguments(" " + VALID, Reason.DIGIT, 0),
                 arguments("0x1d4fae-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 1),
                 arguments("1-2-3-4-5", Reason.DIGIT, 1),
-                // Not hexadecimal.
+                // Not hexadecimal. The first five are next to a range of digits in ASCII, where a bound one off takes
+                // them as digits: `:` after `9`, `@` before `A`, U+0060 before `a`, `g` after `f` and `G` after `F`.
+                arguments(":81d4fae-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 0),
+                arguments("@81d4fae-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 0),
+                arguments("`81d4fae-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 0),
                 arguments("g81d4fae-7dec-11d0-a765-00a0c91e6bf6", Reason.DIGIT, 0),
                 arguments("f81d4fae-7dec-11d0-a765-00a0c91e6bfG", Reason.DIGIT, 35),
                 arguments("f81d4fae-7dec-11d0-a765-00a0c91e6bf+", Reason.DIGIT, 35),
@@ -111,6 +115,18 @@ class ParseTest {
     void refusesWithTheReasonAndIndexOfTheFirstFault(String text, Reason reason, int index) {
         UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text));
         assertEquals(reason + " " + index, e.reason() + " " + e.index());
+    }
+
+    /**
+     * The text is 37 chars and 36 code points, so a length judged first refuses it as {@code LENGTH} here and as
+     * {@code DIGIT} where strings count code points. U+1D7CF is MATHEMATICAL BOLD DIGIT ONE.
+     */
+    @Test
+    void thirtyFiveCharactersThenOneOutsideTheBasicMultilingualPlaneAreRefusedForTheDigit() {
+        String text = "f81d4fae-7dec-11d0-a765-00a0c91e6bf\uD835\uDFCF";
+        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text));
+        assertEquals("37 36 DIGIT 35",
+                text.length() + " " + text.codePointCount(0, text.length()) + " " + e.reason() + " " + e.index());
     }
 
     @Test

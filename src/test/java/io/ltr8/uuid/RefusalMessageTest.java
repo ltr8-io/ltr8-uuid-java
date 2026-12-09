@@ -45,6 +45,11 @@ class RefusalMessageTest {
                 arguments("x".repeat(41), "expected a hexadecimal digit at index 0 in \"" + "x".repeat(40) + "...\""),
                 arguments("f81d4fae\n[INFO] forged", "expected '-' at index 8 in \"f81d4fae\\u000A[INFO] forged\""),
                 arguments("\u202Ef81d4fae", "expected a hexadecimal digit at index 0 in \"\\u202Ef81d4fae\""),
+                // Each end of printable ASCII, U+0020 and U+007E, is quoted as it is, and its neighbour outside escaped.
+                arguments("\u001F", "expected a hexadecimal digit at index 0 in \"\\u001F\""),
+                arguments(" ", "expected a hexadecimal digit at index 0 in \" \""),
+                arguments("~", "expected a hexadecimal digit at index 0 in \"~\""),
+                arguments("\u007F", "expected a hexadecimal digit at index 0 in \"\\u007F\""),
                 arguments("\"\\", "expected a hexadecimal digit at index 0 in \"\\u0022\\u005C\""),
                 arguments("\uD835\uDFCF", "expected a hexadecimal digit at index 0 in \"\\uD835\\uDFCF\""));
     }

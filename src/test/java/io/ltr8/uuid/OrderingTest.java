@@ -138,7 +138,14 @@ class OrderingTest {
     }
 
     @Test
-    void octetOrderRefusesNullNamingTheArgument() {
+    void octetOrderRefusesANullFirstArgumentNamingIt() {
+        NullPointerException e = assertThrows(NullPointerException.class,
+                () -> Uuids.OCTET_ORDER.compare(null, Uuids.NIL));
+        assertEquals("o1", e.getMessage());
+    }
+
+    @Test
+    void octetOrderRefusesANullSecondArgumentNamingIt() {
         NullPointerException e = assertThrows(NullPointerException.class,
                 () -> Uuids.OCTET_ORDER.compare(Uuids.NIL, null));
         assertEquals("o2", e.getMessage());

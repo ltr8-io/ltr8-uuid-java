@@ -16,8 +16,8 @@
 /**
  * UUIDs, the Universally Unique Identifiers of RFC 9562: values of 128 bits, written as 32 hexadecimal digits in five
  * groups separated by hyphens. The value is {@link java.util.UUID}, and {@link io.ltr8.uuid.Uuids} holds the functions
- * it lacks: text read strictly, the 16 octets both ways, their order, the variant as a family and the time a
- * time-based UUID carries.
+ * it lacks: text read strictly, the 16 octets both ways, their order, the variant as a family, the version where the
+ * variant gives it one and the time a time-based UUID carries.
  *
  * <h2>Conformance to RFC 9562</h2>
  *
@@ -32,7 +32,8 @@
  * is the order of both.
  *
  * <p><b>The bits are read, never generated.</b> This package makes no UUID of any version: it has no clock, no
- * source of randomness and no hashing. It reads the variant of a UUID made elsewhere and the time a time-based UUID
- * carries, and takes any 128 bits, whether or not they follow a layout the RFC defines.
+ * source of randomness and no hashing. It reads the variant of a UUID made elsewhere, its version where the variant
+ * gives it one and the time a time-based UUID carries, and takes any 128 bits, whether or not they follow a layout the
+ * RFC defines.
  */
 package io.ltr8.uuid;

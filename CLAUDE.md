@@ -143,19 +143,33 @@ Each is easy to break silently; the test that holds it is named.
   `fromString`), so a JDK that changed them fails here.
 - `Uuids.version` is present only in the variant `RFC_9562`, where it is the field as it is, 0 to 15, even where the
   RFC gives the value no meaning; `UUID.version()` answers the four bits whatever the variant, and in another family
-  they are no version (`VersionTest`, every variant digit with every version digit).
+  they are no version (`VersionTest`, every variant digit with every version digit). `NIL` and `MAX` are of other
+  variants and have none (`VersionTest` `nilHasNoVersion` and `maxHasNoVersion`).
+- `variant` answers `NCS_COMPATIBLE` for a first digit of the fourth group from `0` to `7`, whose bits are `0xxx`.
+  RFC 9562's Table 1 prints that variant's range as `1-7` and says in the same row that it includes the Nil UUID,
+  whose digit is `0`; the range read as printed leaves `0`, and `NIL`, in no variant (`FieldTest`, the digit `0` of
+  `theVariantIsReadFromTheFirstDigitOfTheFourthGroup` and of `theVariantIgnoresEveryOtherBit`, and
+  `nilIsOfTheNcsCompatibleVariant`).
 - The public types are `Uuids`, `UuidVariant`, `UuidSyntaxException` and `UuidSyntaxException.Reason`, with exactly
   the public members `PublicSurfaceTest` lists; `Uuids` has static members alone and a private constructor. The
   module `io.ltr8.uuid` exports the one package of that name (`PublicSurfaceTest.theModuleExportsTheOnePackage`).
-- `parse` takes ASCII hexadecimal digits alone and never calls `Character.digit`, which takes the digits of every
-  script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases).
+- `parse` takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
+  `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
+  character next to each range is refused: `:`, `@`, U+0060, `g` and `G` (`ParseTest`, the cases not hexadecimal).
 - `parse` judges each character, left to right, before the length, and reports the first out of place; `LENGTH`,
-  at index -1, only when every character up to the 36th is as required. So every character before the index is
-  ASCII, and the reason and index agree with a port whose strings count code points or octets. Judging the length
-  first would make 35 ASCII characters and one outside the Basic Multilingual Plane `LENGTH` here and `DIGIT` in
-  such a port (`ParseTest`, the surrogate-pair cases).
+  at index -1, only when every character up to the 36th is as required. So `1-2-3-4-5` is `DIGIT` at index 1, and
+  text that starts with a brace or with `urn:uuid:` is `DIGIT` at index 0 (`ParseTest`, the cases of forms other
+  software writes). Every character before the index is ASCII, so the reason and index agree with a port whose
+  strings count code points or octets. Judging the length first would make 35 ASCII characters and one outside the
+  Basic Multilingual Plane, 37 chars and 36 code points, `LENGTH` here and `DIGIT` in such a port
+  (`ParseTest.thirtyFiveCharactersThenOneOutsideTheBasicMultilingualPlaneAreRefusedForTheDigit`, and the
+  surrogate-pair cases).
+- A hyphen where a digit belongs is `DIGIT`, and anything but a hyphen at index 8, 13, 18 or 23 is `SEPARATOR`, a
+  digit there and U+2010 HYPHEN included. So a group short or long is refused at the hyphen or digit found where the
+  other belongs (`ParseTest`, the cases of a hyphen missing or elsewhere and of a group short or long).
 - The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
-  the first 40 characters and escapes each outside printable ASCII, and `"` and `\` (`RefusalMessageTest`).
+  the first 40 characters and escapes each outside printable ASCII, U+0020 to U+007E, and `"` and `\`
+  (`RefusalMessageTest`, whose cases hold both ends of that range and the character outside each).
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).
@@ -165,5 +179,11 @@ Each is easy to break silently; the test that holds it is named.
   `TimestampTest.versionOneHoldsTheLowestBitsFirstThenTheMiddleThenTheHighest` and `TestVectorTest`.
 - `timestamp` is present only for versions 1, 6 and 7 of the variant `RFC_9562` (`TimestampTest`
   `everyOtherVersionCarriesNoTime` and `noOtherVariantCarriesTheTime`).
+- The time is read as UTC, from the epoch of its layout: versions 1 and 6 count 100-nanosecond intervals from
+  1582-10-15T00:00:00Z, and version 7 counts milliseconds from 1970-01-01T00:00:00Z (`TimestampTest`
+  `versionOneCountsFromTheGregorianStart`, `versionSixCountsFromTheGregorianStart` and
+  `versionSevenCountsFromTheUnixEpoch`, and `TestVectorTest.theTimeBasedVectorsOfAppendixACarryTheTimeTheRfcStates`).
+  Version 7 is read to the millisecond: a finer fraction its maker may have put in the bits after the version is not
+  read (`TimestampTest.theBitsAfterTheVersionSevenTimeAreNotRead`).
 - `toBytes` returns a new array each call and `ofBytes` keeps nothing of the array it is given (`ConversionTest`).
 - Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.
