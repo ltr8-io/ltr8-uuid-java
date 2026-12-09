@@ -2,8 +2,13 @@
 
 A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of RFC 9562. It depends on nothing.
 
-The repository holds the build and no source yet. The implementation is the first work here: what the library answers
-is settled at the hub, and `README.md` and this file gain their account of it in the change that brings it.
+The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
+what it lacks: `parse` reads RFC 9562's 36-character text and nothing else, `toBytes` and `ofBytes` convert the 16
+octets, `OCTET_ORDER` orders by them, `variant` names the family, `version` reads the version where the variant
+has one, and `timestamp` reads the time of versions 1, 6 and 7. `UuidVariant` names the four variant ranges, and
+`UuidSyntaxException`, with its `Reason`, is thrown by `parse` alone. The scope is parse, format and inspect: no
+version is generated, so there is no clock, no randomness and no hashing, and adding any is a change of scope that
+starts at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -40,10 +45,6 @@ and on the latest by running the build under each (`JAVA_HOME`).
 
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
-
-The module is `io.ltr8.uuid`, and exports the one package of that name. `src/main/java/module-info.java` is written
-with the first type: a module cannot export a package that holds none, so there is no module descriptor while there
-is no source.
 
 ## A change
 
@@ -134,4 +135,35 @@ part; the upload is `curl`.
 
 Each is easy to break silently; the test that holds it is named.
 
-None is stated yet. An invariant is added here with the code that keeps it and the test that holds it.
+- The value is `java.util.UUID`, and the library defines no type of its own to hold one. `UUID` is immutable, is
+  equal by its 128 bits and holds any 128 bits, so a type of the library's carried no invariant `UUID` lacks, and
+  cost a conversion at every boundary with code that uses `UUID`. So what `UUID` answers correctly is left to it,
+  with no member here: the text (`toString`) and the halves. `JdkAnswersTest` pins each of those answers, and the
+  ones the README warns against (`version` answering the raw four bits in every variant, `timestamp`, `variant`,
+  `fromString`), so a JDK that changed them fails here.
+- `Uuids.version` is present only in the variant `RFC_9562`, where it is the field as it is, 0 to 15, even where the
+  RFC gives the value no meaning; `UUID.version()` answers the four bits whatever the variant, and in another family
+  they are no version (`VersionTest`, every variant digit with every version digit).
+- The public types are `Uuids`, `UuidVariant`, `UuidSyntaxException` and `UuidSyntaxException.Reason`, with exactly
+  the public members `PublicSurfaceTest` lists; `Uuids` has static members alone and a private constructor. The
+  module `io.ltr8.uuid` exports the one package of that name (`PublicSurfaceTest.theModuleExportsTheOnePackage`).
+- `parse` takes ASCII hexadecimal digits alone and never calls `Character.digit`, which takes the digits of every
+  script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases).
+- `parse` judges each character, left to right, before the length, and reports the first out of place; `LENGTH`,
+  at index -1, only when every character up to the 36th is as required. So every character before the index is
+  ASCII, and the reason and index agree with a port whose strings count code points or octets. Judging the length
+  first would make 35 ASCII characters and one outside the Basic Multilingual Plane `LENGTH` here and `DIGIT` in
+  such a port (`ParseTest`, the surrogate-pair cases).
+- The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
+  the first 40 characters and escapes each outside printable ASCII, and `"` and `\` (`RefusalMessageTest`).
+- `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
+  `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
+  the two order differently (`OrderingTest`).
+- Version 1 holds its time's lowest 32 bits first, then the middle 16, then the highest 12 after the version, as
+  RFC 9562's test vector A.1 and its field names say. The RFC's prose calls version 1's last 12 bits the *least*
+  significant, which contradicts the vector; reading it that way fails
+  `TimestampTest.versionOneHoldsTheLowestBitsFirstThenTheMiddleThenTheHighest` and `TestVectorTest`.
+- `timestamp` is present only for versions 1, 6 and 7 of the variant `RFC_9562` (`TimestampTest`
+  `everyOtherVersionCarriesNoTime` and `noOtherVariantCarriesTheTime`).
+- `toBytes` returns a new array each call and `ofBytes` keeps nothing of the array it is given (`ConversionTest`).
+- Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.
