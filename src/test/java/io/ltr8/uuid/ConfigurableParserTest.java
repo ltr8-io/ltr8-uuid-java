@@ -190,7 +190,9 @@ class ConfigurableParserTest {
     void aNullOptionIsRefusedWhenGiven() {
         assertThrows(NullPointerException.class, () -> Uuids.parser().variants((List<UuidVariant>) null));
         assertThrows(NullPointerException.class, () -> Uuids.parser().variants(UuidVariant.IETF, null));
+        assertThrows(NullPointerException.class, () -> Uuids.parser().variants((UuidVariant[]) null));
         assertThrows(NullPointerException.class, () -> Uuids.parser().versions((List<Integer>) null));
+        assertThrows(NullPointerException.class, () -> Uuids.parser().versions((long[]) null));
         assertThrows(NullPointerException.class, () -> Uuids.parser().versions(Arrays.asList(4, null)));
         assertEquals("uuid", assertThrows(NullPointerException.class, () -> IETF.violation(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.parse(null)).getMessage());

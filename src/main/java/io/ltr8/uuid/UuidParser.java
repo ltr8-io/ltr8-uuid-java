@@ -433,13 +433,22 @@ public final class UuidParser {
         Builder() {
         }
 
-        /** The variants admitted; unset, every variant is. */
+        /**
+         * The variants admitted; unset, every variant is.
+         *
+         * @throws NullPointerException if {@code variants} is null or holds a null; its message is the JDK's, or
+         *         there is none, so it may not name the argument
+         */
         public Builder variants(Collection<UuidVariant> variants) {
             this.variants = List.copyOf(variants);
             return this;
         }
 
-        /** The variants admitted, as {@link #variants(Collection)} takes them. */
+        /**
+         * The variants admitted, as {@link #variants(Collection)} takes them.
+         *
+         * @throws NullPointerException as {@link #variants(Collection)} throws it
+         */
         public Builder variants(UuidVariant... variants) {
             return variants(Arrays.asList(variants));
         }
@@ -447,6 +456,9 @@ public final class UuidParser {
         /**
          * The versions admitted, each 0 to 15; unset, every version is. Set, it admits only the
          * {@link UuidVariant#IETF} variant, the only one in which a UUID has a version.
+         *
+         * @throws NullPointerException if {@code versions} is null or holds a null; its message is the JDK's, or
+         *         there is none, so it may not name the argument
          */
         public Builder versions(Collection<Integer> versions) {
             this.versions = versions.stream().map(Integer::longValue).toList();
@@ -456,6 +468,9 @@ public final class UuidParser {
         /**
          * The versions admitted, as {@link #versions(Collection)} takes them. A {@code long}, so that a value of any
          * width is judged as given, never narrowed into the range on its way in.
+         *
+         * @throws NullPointerException if {@code versions} is null; its message is the JDK's, so it may not name the
+         *         argument
          */
         public Builder versions(long... versions) {
             this.versions = Arrays.stream(versions).boxed().toList();

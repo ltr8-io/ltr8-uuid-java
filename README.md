@@ -285,7 +285,9 @@ caller's functions.
   last 8, and `new UUID(most, least)` takes them in that order.
 - **No array is shared.** `Uuids.toBytes(UUID)` returns a new array on each call, and `Uuids.ofBytes` reads the array
   it is given and keeps nothing of it.
-- **`null` is refused** with a `NullPointerException` naming the argument.
+- **`null` is refused** with a `NullPointerException` naming the argument. The options of a parser are the exception: a
+  null given to the builder's `variants` or `versions`, or a list that holds a null, is refused as it is given, with a
+  `NullPointerException` whose message is the JDK's, or which has none, so it may not name the argument.
 
 ## What a parse allocates
 
