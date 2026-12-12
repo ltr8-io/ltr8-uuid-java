@@ -195,8 +195,11 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
   input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
-  the tests beside it), and allocates no more than the README's table states, zero where it says zero
-  (`UuidParseAllocationTest`, run by `parseAllocation` in the interpreter; the table and the test change together).
+  the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
+  where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
+  each is held exactly, against the same objects built by the test. A thrown refusal is held only to a ceiling, a
+  quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
+  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
 - The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
   the first 40 code points, and escapes each character of General_Category Cc, Cf, Zl, Zp or Cs, a lone surrogate
   among them, and `"` and `\`, by the one rule every ltr8 library quotes with (`Quoting`; `RefusedTextQuotingTest`,

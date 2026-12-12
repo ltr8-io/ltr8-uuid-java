@@ -299,16 +299,16 @@ The text is read by index and never copied short of a refusal, so a whole text, 
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `Uuids.parse` | `UUID` (32) | 0 | 3,176 | |
+| `Uuids.parse` | `UUID` (32) | 0 | 3,184 | |
 | `Uuids.tryParse` | `Optional<UUID>` | 16: the `Optional` | | 0 |
 | `Uuids.isValid` | `boolean` | 0 | | 0 |
-| `UuidParser.ANY.parse` | `UUID` (32) | 0 | 3,176 | |
+| `UuidParser.ANY.parse` | `UUID` (32) | 0 | 3,184 | |
 | `UuidParser.ANY.tryParse` | `Optional<UUID>` | 16 | | 0 |
 | `UuidParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| `versions(4, 7)` parser, `.parse` | `UUID` (32) | 0 | 3,104, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
+| `versions(4, 7)` parser, `.parse` | `UUID` (32) | 0 | 3,128, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
 | the same parser, `.tryParse` | `Optional<UUID>` | 16 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
-| `Uuids.parse(byte[], from, to)`, `UuidParser.parse(byte[], from, to)` | `UUID` (32) | 0 | 3,192; by a constraint 3,120 | |
+| `Uuids.parse(byte[], from, to)`, `UuidParser.parse(byte[], from, to)` | `UUID` (32) | 0 | 3,200; by a constraint 3,144 | |
 | `tryParse(byte[], from, to)`, either | `Optional<UUID>` | 16 | | 0 |
 | `isValid(byte[], from, to)`, either | `boolean` | 0 | | 0 |
 
@@ -323,16 +323,20 @@ holds in a static field, and the functions capture nothing.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `UUID::new`, `UuidRefusal.throwing()` | the `UUID` (32), nothing beyond | 3,176; over octets 3,192 | 3,104; over octets 3,120 |
+| `UUID::new`, `UuidRefusal.throwing()` | the `UUID` (32), nothing beyond | 3,184; over octets 3,200 | 3,128; over octets 3,144 |
 | a value function returning a held `UUID`, a refusal returning a held sentinel | 0 | 0; over octets 16 | 0; over octets 16 |
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
 object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
 on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
-`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates.
+`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates,
+a thrown refusal's at the depth of stack stated.
 
-`UuidParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling a quarter above
-it. `./gradlew parseAllocation` runs it, and `test` runs it.
+`UuidParseAllocationTest` holds these figures. All but a thrown refusal's are held exactly, on any JDK: zero where the
+figure is zero, and otherwise the bytes of the same objects built by the test, the `UUID`, the `Optional` around it
+or the view of the octets. A thrown refusal's figure is this JDK's own, and another JDK's stack trace is of another
+size, so the test holds it to a ceiling a quarter above the figure. `./gradlew parseAllocation` runs it, and `test`
+runs it.
 
 ## Speed
 

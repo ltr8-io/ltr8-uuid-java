@@ -29,9 +29,9 @@ import java.lang.management.ManagementFactory;
  *
  * <p><b>Run in the interpreter</b> ({@code -Xint}, the build's {@code parseAllocation} task), which allocates
  * exactly what the bytecode does, the same on every run. Compiled code only allocates less: C2 removes an object it
- * proves unneeded, at one call site and not another, so a compiled figure moves with what was inlined. Every
- * assertion here therefore holds under the JIT too, against smaller figures. The first calls are not counted: they
- * link the call sites and initialise the classes, once per JVM.
+ * proves unneeded, at one call site and not another, so a compiled figure moves with what was inlined, and a call held
+ * exactly here can allocate less than its reference under the JIT. The first calls are not counted: they link the call
+ * sites and initialise the classes, once per JVM.
  *
  * <p><b>Beyond the value</b> is a difference: the bytes of the call less the bytes of building the same value
  * directly, by its constructor or factory over fresh copies of the same strings, measured the same way. What is left
@@ -80,8 +80,8 @@ final class AllocationProbe {
     }
 
     /**
-     * The claims of one test, each measured, printed and asserted as it is made. A ceiling is the measured figure
-     * with a quarter again of headroom, for another JDK's object layout.
+     * The claims of one test, each measured, printed and asserted as it is made. Only a thrown refusal has a ceiling,
+     * the README's figure and a quarter again, since its stack trace is of the JDK's own layout.
      */
     static final class Ledger {
 
@@ -92,29 +92,16 @@ final class AllocationProbe {
                     "total", "value", "beyond");
         }
 
-        /** A successful call that allocates its value and nothing else. */
+        /** A call that allocates what {@code value} builds and nothing else. */
         void noneBeyond(String entry, Runnable call, Runnable value) {
             long beyond = beyond(entry, call, value);
             assertEquals(0, beyond, entry + " allocated " + beyond + " bytes beyond its value");
-        }
-
-        /** A successful call that allocates its value and at most {@code ceiling} bytes besides. */
-        void beyondAtMost(String entry, Runnable call, Runnable value, long ceiling) {
-            long beyond = beyond(entry, call, value);
-            assertTrue(beyond <= ceiling, entry + " allocated " + beyond + " bytes beyond its value, over the "
-                    + ceiling + " claimed");
         }
 
         /** A call that returns no value, or refuses without throwing, and allocates nothing. */
         void none(String entry, Runnable call) {
             long total = total(entry, call);
             assertEquals(0, total, entry + " allocated " + total + " bytes");
-        }
-
-        /** A call that returns no value, or refuses without throwing, and allocates at most {@code ceiling}. */
-        void atMost(String entry, Runnable call, long ceiling) {
-            long total = total(entry, call);
-            assertTrue(total <= ceiling, entry + " allocated " + total + " bytes, over the " + ceiling + " claimed");
         }
 
         /**
