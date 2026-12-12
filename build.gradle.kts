@@ -38,21 +38,11 @@ tasks.withType<Javadoc> {
     (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
 }
 
-// The hub's conformance suite, which HubVectorsTest reads, is found by these settings or beside this repository. They
-// are passed through so that the daemon sees them change, and the suite is an input so that a changed case reruns.
-val hubSettings = listOf("LTR8_HUB_UUID", "LTR8_HUBS", "LTR8_REQUIRE_HUB_VECTORS")
-val hubProperties = listOf("ltr8.hub.uuid", "ltr8.hubs", "ltr8.require.hub.vectors")
-val hubCases = listOfNotNull(
-    (System.getProperty("ltr8.hub.uuid") ?: System.getenv("LTR8_HUB_UUID"))?.let { file(it) },
-    (System.getProperty("ltr8.hubs") ?: System.getenv("LTR8_HUBS"))?.let { file(it).resolve("ltr8-uuid") },
-    rootProject.file("../ltr8-uuid")
-).map { it.resolve("conformance/cases") }.firstOrNull { it.isDirectory }
-
 tasks.withType<Test> {
     useJUnitPlatform()
-    hubSettings.forEach { v -> System.getenv(v)?.let { environment(v, it) } }
-    hubProperties.forEach { p -> System.getProperty(p)?.let { systemProperty(p, it) } }
-    hubCases?.let { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hubVectors") }
+    // The conformance reader reads these as it runs, so a run is stale once the pin or the suite fetched has moved.
+    inputs.file("SUITE_PIN").withPropertyName("suitePin").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(".suite")).withPropertyName("suite").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // What a parse allocates is measured in the interpreter, which allocates exactly what the bytecode does. Compiled code

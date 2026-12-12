@@ -373,6 +373,7 @@ caller can afford.
 ## Building
 
 ```
+scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it too
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-uuid:1.0.0-SNAPSHOT in ~/.m2
@@ -381,11 +382,9 @@ caller can afford.
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.
 
-`HubVectorsTest` runs every case of the hub's conformance suite, `conformance/cases/` of a checkout of
-[ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). It reads the checkout `LTR8_HUB_UUID` (or the system
-property `ltr8.hub.uuid`) names, else `ltr8-uuid` in the directory `LTR8_HUBS` names, else `../ltr8-uuid` beside this
-repository. Where none is found the test is skipped, unless `LTR8_REQUIRE_HUB_VECTORS` is set, and then it fails. CI
-checks out the hub at the commit `.github/workflows/ci.yml` pins and sets it.
+The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
+commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-uuid`, when it holds that
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
 
 ## Issues and contributions
 

@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 /**
- * The hub's conformance suite ({@code ltr8-uuid/conformance/cases/}), every case judged through each entry point of
+ * The hub's conformance suite, at the commit {@code SUITE_PIN} names, every case judged through each entry point of
  * {@link Uuids} and {@link UuidParser}: text whole and over a range, as a {@code String} and as a {@code CharBuffer},
  * its UTF-8 octets over a range of a {@code byte[]}, the caller's functions, and every function over the value read.
  */

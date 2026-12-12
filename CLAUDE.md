@@ -39,6 +39,7 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.uuid.<a test class>"
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter (-Xint); `test` depends on it
@@ -46,12 +47,13 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
 ```
 
-`HubVectorsTest` runs every case of the hub's conformance suite through `io.ltr8.vectors.HubSuite`, the reader every
-ltr8 library's Java shares. It reads `conformance/cases/` of the checkout `LTR8_HUB_UUID` or `ltr8.hub.uuid` names,
-else of `ltr8-uuid` in the directory `LTR8_HUBS` names, else of `../ltr8-uuid`. **A missing hub reads green**: the
-test aborts through `Assumptions` unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI sets it, so check the run reports
-its cases before calling it a pass. CI checks out the hub at the commit `.github/workflows/ci.yml` pins; a change to
-the suite reaches this port by moving that pin.
+The tests include the project's conformance suite, which `HubVectorsTest` reads through `io.ltr8.vectors.HubSuite`, the
+reader every ltr8 library's Java shares, from `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN`
+names, whose `README.md` is the contract the reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling
+`../ltr8-uuid` when that holds the commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves
+one at the pin alone. CI runs it before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the
+reader fails and says to run the script; it never skips. `.suite/` is ignored by git and is in no jar. A change to the
+suite reaches this port by moving the pin, which is a change of its own, and its report gives the count of cases run.
 
 The build compiles for Java 21 on whichever JDK runs it. The tests run on that JDK, so a change is tested on Java 21
 and on the latest by running the build under each (`JAVA_HOME`).
