@@ -4,9 +4,9 @@ A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of
 
 The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
 what it lacks: `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and nothing else, from a
-`CharSequence` or from the octets of a `byte[]`, whole or over a range; `writeText` writes the text into the caller's
-buffer; `toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the family;
-`version` reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read
+`CharSequence`, whole or over a range, or from the octets of a range of a `byte[]`; `writeText` writes the text into
+the caller's buffer; `toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the
+family; `version` reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read
 the time of versions 1, 6 and 7. `UuidParser`, built by `Uuids.parser()`, admits only the variants and versions it is
 given, and refuses the rest with `UuidConstraintException`; its builder's `validate` reports every violation of its
 options to the caller's `UuidOptionRefusal`. A parse can take the caller's `UuidValue` and `UuidRefusal`, which decide

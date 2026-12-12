@@ -11,8 +11,8 @@ https://ltr8.io.
 The value is `java.util.UUID`, and this library defines no UUID type of its own. `UUID` is immutable, is equal by
 its 128 bits and holds any 128 bits, so a type of this library's would carry nothing more, and would cost a conversion
 wherever it met code that uses `UUID`. What the library adds are functions over `UUID`, in the class `Uuids`, for
-what `UUID` lacks or answers otherwise: text read strictly to the RFC, from a `CharSequence` or from octets, whole or
-over a range of a larger buffer; the text written into the caller's buffer; the 16 octets both ways; their order; the
+what `UUID` lacks or answers otherwise: text read strictly to the RFC, from a `CharSequence`, whole or over a
+range, or from a range of octets; the text written into the caller's buffer; the 16 octets both ways; their order; the
 variant as a family; the version where the variant gives one; and the time of every time-based version. A
 `UuidParser` admits only the variants and versions it is given, and a caller can decide what a parse builds and what
 it does with a refusal. It makes no UUID: there is no clock, no randomness and no hashing here, so no version is
@@ -77,9 +77,9 @@ after, a group shorter or longer than its place, and a digit of another script a
 is in place, `LENGTH` at its 37th character or at the end of a text that is short. `UUID.fromString` accepts some of
 those, `1-2-3-4-5` among them.
 
-Text is a `CharSequence`, or ASCII or UTF-8 octets in a `byte[]`, either read whole or over a range `[from, to)` of a
-larger buffer, and every index is into the caller's own buffer. Over octets an index counts octets; every one before
-the refused character is ASCII, so it counts characters too.
+Text is a `CharSequence`, read whole or over a range `[from, to)` of a larger one, or ASCII or UTF-8 octets, read over
+a range `[from, to)` of a `byte[]`. Every index is into the caller's own buffer. Over octets an index counts octets;
+every one before the refused character is ASCII, so it counts characters too.
 
 The 16 octets are in RFC 9562's order, network order, the most significant first, the order of the text's digits.
 Microsoft's mixed-endian GUID order, which reverses the octets of each of the first three groups, is not provided.
