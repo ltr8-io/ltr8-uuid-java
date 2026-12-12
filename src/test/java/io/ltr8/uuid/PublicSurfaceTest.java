@@ -104,8 +104,12 @@ class PublicSurfaceTest {
     void theOptionRefusalIsOneFunctionOfTheOptionTheViolationTheOtherAndTheValue() {
         assertEquals(Set.of("refuse(Option,Violation,Option,long)"), publicMembers(UuidOptionRefusal.class));
         assertTrue(UuidOptionRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        assertEquals(Set.of("field VARIANTS", "field VERSIONS", "values()", "valueOf(String)"),
+                publicMembers(UuidOptionRefusal.Option.class));
         assertEquals(List.of(UuidOptionRefusal.Option.VARIANTS, UuidOptionRefusal.Option.VERSIONS),
                 List.of(UuidOptionRefusal.Option.values()));
+        assertEquals(Set.of("field EMPTY", "field OUT_OF_RANGE", "field CONFLICT", "values()", "valueOf(String)"),
+                publicMembers(UuidOptionRefusal.Violation.class));
         assertEquals(List.of(UuidOptionRefusal.Violation.EMPTY, UuidOptionRefusal.Violation.OUT_OF_RANGE,
                 UuidOptionRefusal.Violation.CONFLICT), List.of(UuidOptionRefusal.Violation.values()));
     }
@@ -164,6 +168,8 @@ class PublicSurfaceTest {
 
     @Test
     void theConstraintsAreTheTwoCodesInJudgingOrder() {
+        assertEquals(Set.of("field VARIANTS", "field VERSIONS", "values()", "valueOf(String)"),
+                publicMembers(UuidConstraintException.Constraint.class));
         assertEquals(List.of(UuidConstraintException.Constraint.VARIANTS, UuidConstraintException.Constraint.VERSIONS),
                 List.of(UuidConstraintException.Constraint.values()));
     }
