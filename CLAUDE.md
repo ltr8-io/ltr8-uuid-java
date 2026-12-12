@@ -3,12 +3,17 @@
 A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of RFC 9562. It depends on nothing.
 
 The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
-what it lacks: `parse` reads RFC 9562's 36-character text and nothing else, `toBytes` and `ofBytes` convert the 16
-octets, `OCTET_ORDER` orders by them, `variant` names the family, `version` reads the version where the variant
-has one, and `timestamp` reads the time of versions 1, 6 and 7. `UuidVariant` names the four variant ranges, and
-`UuidSyntaxException`, with its `Reason`, is thrown by `parse` alone. The scope is parse, format and inspect: no
-version is generated, so there is no clock, no randomness and no hashing, and adding any is a change of scope that
-starts at the hub.
+what it lacks: `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and nothing else, from a
+`CharSequence`, whole or over a range, or from the octets of a range of a `byte[]`; `writeText` writes the text into
+the caller's buffer; `toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the
+family; `version` reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read
+the time of versions 1, 6 and 7. `UuidParser`, built by `Uuids.parser()`, admits only the variants and versions it is
+given, and refuses the rest with `UuidConstraintException`; its builder's `validate` reports every violation of its
+options to the caller's `UuidOptionRefusal`. A parse can take the caller's `UuidValue` and `UuidRefusal`, which decide
+what is built and what a refusal answers, per call or bound once in a `UuidReader`. `UuidVariant` names the four
+variant ranges, and `UuidSyntaxException`, with its `Reason`, is thrown for text that is not of the form. The scope is
+parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
+any is a change of scope that starts at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -34,11 +39,21 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.uuid.<a test class>"
+./gradlew parseAllocation        # what each parse allocates, in the interpreter (-Xint); `test` depends on it
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
 ```
+
+The tests include the project's conformance suite, which `HubVectorsTest` reads through `io.ltr8.vectors.HubSuite`, the
+reader every ltr8 library's Java shares, from `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN`
+names, whose `README.md` is the contract the reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling
+`../ltr8-uuid` when that holds the commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves
+one at the pin alone. CI runs it before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the
+reader fails and says to run the script; it never skips. `.suite/` is ignored by git and is in no jar. A change to the
+suite reaches this port by moving the pin, which is a change of its own, and its report gives the count of cases run.
 
 The build compiles for Java 21 on whichever JDK runs it. The tests run on that JDK, so a change is tested on Java 21
 and on the latest by running the build under each (`JAVA_HOME`).
@@ -133,15 +148,16 @@ part; the upload is `curl`.
 
 ## Invariants
 
-Each is easy to break silently; the test that holds it is named.
+Each is easy to break silently; the test that holds it is named. The hub's suite holds every answer the ports share
+(`HubVectorsTest`); these are the ones a change here could break without a case of it failing first.
 
 - The value is `java.util.UUID`, and the library defines no type of its own to hold one. `UUID` is immutable, is
   equal by its 128 bits and holds any 128 bits, so a type of the library's carried no invariant `UUID` lacks, and
   cost a conversion at every boundary with code that uses `UUID`. So what `UUID` answers correctly is left to it,
-  with no member here: the text (`toString`) and the halves. `JdkAnswersTest` pins each of those answers, and the
-  ones the README warns against (`version` answering the raw four bits in every variant, `timestamp`, `variant`,
-  `fromString`), so a JDK that changed them fails here.
-- `Uuids.version` is present only in the variant `RFC_9562`, where it is the field as it is, 0 to 15, even where the
+  with no member here: the text as a `String` (`toString`) and the halves. `JdkAnswersTest` pins each of those
+  answers, and the ones the README warns against (`version` answering the raw four bits in every variant,
+  `timestamp`, `variant`, `fromString`), so a JDK that changed them fails here.
+- `Uuids.version` is present only in the variant `IETF`, where it is the field as it is, 0 to 15, even where the
   RFC gives the value no meaning; `UUID.version()` answers the four bits whatever the variant, and in another family
   they are no version (`VersionTest`, every variant digit with every version digit). `NIL` and `MAX` are of other
   variants and have none (`VersionTest` `nilHasNoVersion` and `maxHasNoVersion`).
@@ -150,26 +166,55 @@ Each is easy to break silently; the test that holds it is named.
   whose digit is `0`; the range read as printed leaves `0`, and `NIL`, in no variant (`FieldTest`, the digit `0` of
   `theVariantIsReadFromTheFirstDigitOfTheFourthGroup` and of `theVariantIgnoresEveryOtherBit`, and
   `nilIsOfTheNcsCompatibleVariant`).
-- The public types are `Uuids`, `UuidVariant`, `UuidSyntaxException` and `UuidSyntaxException.Reason`, with exactly
-  the public members `PublicSurfaceTest` lists; `Uuids` has static members alone and a private constructor. The
-  module `io.ltr8.uuid` exports the one package of that name (`PublicSurfaceTest.theModuleExportsTheOnePackage`).
+- The public types and their public members are exactly those `PublicSurfaceTest` lists; `Uuids` has static members
+  alone and a private constructor, and the parser, its builder, its reader and the exceptions have no public or
+  protected constructor. The module `io.ltr8.uuid` exports the one package of that name
+  (`PublicSurfaceTest.theModuleExportsTheOnePackage`).
 - `parse` takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
   `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
   character next to each range is refused: `:`, `@`, U+0060, `g` and `G` (`ParseTest`, the cases not hexadecimal).
-- `parse` judges each character, left to right, before the length, and reports the first out of place; `LENGTH`,
-  at index -1, only when every character up to the 36th is as required. So `1-2-3-4-5` is `DIGIT` at index 1, and
-  text that starts with a brace or with `urn:uuid:` is `DIGIT` at index 0 (`ParseTest`, the cases of forms other
-  software writes). Every character before the index is ASCII, so the reason and index agree with a port whose
-  strings count code points or octets. Judging the length first would make 35 ASCII characters and one outside the
-  Basic Multilingual Plane, 37 chars and 36 code points, `LENGTH` here and `DIGIT` in such a port
+- `parse` judges each character, left to right, before the length, and reports the first out of place. `LENGTH`
+  only when every character up to the 36th is as required, at the end of a text that is short and at index 36, the
+  37th character, of one that is long. So `1-2-3-4-5` is `DIGIT` at index 1, and text that starts with a brace or with
+  `urn:uuid:` is `DIGIT` at index 0 (`ParseTest`, the cases of forms other software writes and of the length).
+  Every character before the index is ASCII, so the reason and index agree with a port whose strings count code
+  points or octets. Judging the length first would make 35 ASCII characters and one outside the Basic Multilingual
+  Plane, 37 chars and 36 code points, `LENGTH` here and `DIGIT` in such a port
   (`ParseTest.thirtyFiveCharactersThenOneOutsideTheBasicMultilingualPlaneAreRefusedForTheDigit`, and the
-  surrogate-pair cases).
+  surrogate-pair cases). Over octets the index counts octets, and the length is refused at the 37th octet
+  (`ByteInputTest.theLengthIsRefusedAtTheEndOfAShortTextOrThe37thOctetOfALongOne`).
+- An index is into the caller's own buffer: a range `[from, to)` is read in place and a refusal names its index from
+  the start of the sequence or array given, not of the range (`CharSequenceInputTest`
+  `aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`, `HubVectorsTest`, which reads every case inside a larger
+  buffer).
 - A hyphen where a digit belongs is `DIGIT`, and anything but a hyphen at index 8, 13, 18 or 23 is `SEPARATOR`, a
   digit there and U+2010 HYPHEN included. So a group short or long is refused at the hyphen or digit found where the
   other belongs (`ParseTest`, the cases of a hyphen missing or elsewhere and of a group short or long).
+- Every form reads the exact 36-character form on a fast path, and anything else falls to the scan of one character
+  at a time, which alone names a refusal. The two must agree on every input: the same value, or the same reason and
+  index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
+  input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
+- A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
+  the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
+  where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
+  each is held exactly, against the same objects built by the test. A thrown refusal is held only to a ceiling, a
+  quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
+  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
 - The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
-  the first 40 characters and escapes each outside printable ASCII, U+0020 to U+007E, and `"` and `\`
-  (`RefusalMessageTest`, whose cases hold both ends of that range and the character outside each).
+  the first 40 code points of the range read and nothing outside it, and escapes each character of General_Category
+  Cc, Cf, Zl, Zp or Cs, a lone surrogate among them, and `"` and `\`, by the one rule every ltr8 library quotes with
+  (`Quoting`; `RefusedTextQuotingTest`, and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the
+  control beside it).
+- A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
+  than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
+  `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
+  order, a conflict only between two lists that each hold something, since an empty one is reported as `EMPTY`; and
+  `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
+- The caller's functions receive what the exception would carry, and the options are judged before the value
+  function is called, so a refused UUID is never built; what a refusal returns is the result and is not judged again
+  (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets, and
+  `aRefusalsReturnIsTheResultAndIsNotJudged`).
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).
@@ -177,13 +222,21 @@ Each is easy to break silently; the test that holds it is named.
   RFC 9562's test vector A.1 and its field names say. The RFC's prose calls version 1's last 12 bits the *least*
   significant, which contradicts the vector; reading it that way fails
   `TimestampTest.versionOneHoldsTheLowestBitsFirstThenTheMiddleThenTheHighest` and `TestVectorTest`.
-- `timestamp` is present only for versions 1, 6 and 7 of the variant `RFC_9562` (`TimestampTest`
+- The time is present only for versions 1, 6 and 7 of the variant `IETF` (`TimestampTest`
   `everyOtherVersionCarriesNoTime` and `noOtherVariantCarriesTheTime`).
 - The time is read as UTC, from the epoch of its layout: versions 1 and 6 count 100-nanosecond intervals from
-  1582-10-15T00:00:00Z, and version 7 counts milliseconds from 1970-01-01T00:00:00Z (`TimestampTest`
-  `versionOneCountsFromTheGregorianStart`, `versionSixCountsFromTheGregorianStart` and
-  `versionSevenCountsFromTheUnixEpoch`, and `TestVectorTest.theTimeBasedVectorsOfAppendixACarryTheTimeTheRfcStates`).
-  Version 7 is read to the millisecond: a finer fraction its maker may have put in the bits after the version is not
-  read (`TimestampTest.theBitsAfterTheVersionSevenTimeAreNotRead`).
-- `toBytes` returns a new array each call and `ofBytes` keeps nothing of the array it is given (`ConversionTest`).
+  1582-10-15T00:00:00Z, and version 7 counts milliseconds from 1970-01-01T00:00:00Z
+  (`TimestampTest.theGregorianStartIsTheMillisecondTheTimeCountsFrom` and
+  `eachLayoutAtTheEdgesOfItsRangeAndAroundEachEpoch`, and
+  `TestVectorTest.theTimeBasedVectorsOfAppendixACarryTheTimeTheRfcStates`). Version 7 is read to the millisecond: a
+  finer fraction its maker may have put in the bits after the version is not read
+  (`TimestampTest.theBitsAfterTheVersionSevenTimeAreNotRead`).
+- `unixMillis` of versions 1 and 6 is the millisecond the time falls in, rounded toward the past, so a time before
+  1970 is never rounded up to the millisecond after it, and it is the `Instant`'s `toEpochMilli()`
+  (`TimestampTest.anInstantsMillisecondsAreFlooredBeforeTheUnixEpoch` and
+  `theInstantsMillisecondsAreTheUnixMilliseconds`).
+- `toBytes(UUID)` returns a new array each call and `ofBytes` keeps nothing of the array it is given
+  (`ConversionTest`). A writer into a `byte[]` refuses an array too short from the offset before it writes anything
+  (`WriteTextTest.aBufferTooShortFromTheOffsetIsRefusedBeforeAnythingIsWritten`,
+  `ConversionTest.anArrayTooShortFromTheOffsetIsRefusedAndNothingIsWritten`).
 - Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.

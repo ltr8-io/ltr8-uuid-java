@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * A refusal's message can be logged whatever the text: it quotes at most the first 40 characters, and shows each
- * character outside printable ASCII, and the quote and backslash, as its escape.
+ * A refusal's message can be logged whatever the text: it quotes at most the first 40 code points, and shows each
+ * control, format, separator and surrogate character, and the quote and backslash, as its escape ({@link Quoting}).
  */
 class RefusalMessageTest {
 
@@ -45,13 +45,13 @@ class RefusalMessageTest {
                 arguments("x".repeat(41), "expected a hexadecimal digit at index 0 in \"" + "x".repeat(40) + "...\""),
                 arguments("f81d4fae\n[INFO] forged", "expected '-' at index 8 in \"f81d4fae\\u000A[INFO] forged\""),
                 arguments("\u202Ef81d4fae", "expected a hexadecimal digit at index 0 in \"\\u202Ef81d4fae\""),
-                // Each end of printable ASCII, U+0020 and U+007E, is quoted as it is, and its neighbour outside escaped.
+                // Each end of printable ASCII, U+0020 and U+007E, is quoted as it is, and the control beside it escaped.
                 arguments("\u001F", "expected a hexadecimal digit at index 0 in \"\\u001F\""),
                 arguments(" ", "expected a hexadecimal digit at index 0 in \" \""),
                 arguments("~", "expected a hexadecimal digit at index 0 in \"~\""),
                 arguments("\u007F", "expected a hexadecimal digit at index 0 in \"\\u007F\""),
                 arguments("\"\\", "expected a hexadecimal digit at index 0 in \"\\u0022\\u005C\""),
-                arguments("\uD835\uDFCF", "expected a hexadecimal digit at index 0 in \"\\uD835\\uDFCF\""));
+                arguments("\uD835\uDFCF", "expected a hexadecimal digit at index 0 in \"\uD835\uDFCF\""));
     }
 
     @ParameterizedTest
