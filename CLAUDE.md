@@ -207,7 +207,8 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
-  order, and `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
+  order, a conflict only between two lists that each hold something, since an empty one is reported as `EMPTY`; and
+  `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
 - The caller's functions receive what the exception would carry, and the options are judged before the value
   function is called, so a refused UUID is never built; what a refusal returns is the result and is not judged again
   (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,

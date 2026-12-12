@@ -45,7 +45,8 @@ public interface UuidOptionRefusal {
 
         /**
          * The option and the other admit no UUID between them: {@code versions} is set while {@code variants} is set
-         * without {@link UuidVariant#IETF}, the only variant in which a UUID has a version.
+         * without {@link UuidVariant#IETF}, the only variant in which a UUID has a version. Not reported where either
+         * is an empty list, which is {@link #EMPTY}.
          */
         CONFLICT
     }

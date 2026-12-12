@@ -123,8 +123,9 @@ Options no parser can be built with are judged without building: `validate` call
 once for each violation, with the option, what is wrong with it, the other option where two conflict, and the
 version out of range, so the caller words its own refusal from the values it set. Every violation is reported: an
 empty `variants`, then an empty `versions`, then a version outside 0 to 15, in the order given, then `versions` with
-`variants` that lack `IETF`. `build()` is
-`validate` with a refusal that throws `IllegalArgumentException` at the first.
+`variants` that lack `IETF`. That last is a conflict of two lists that each hold something: where either is empty, the
+empty list is reported and no conflict is. `build()` is `validate` with a refusal that throws
+`IllegalArgumentException` at the first.
 
 ```java
 List<String> wrong = new ArrayList<>();

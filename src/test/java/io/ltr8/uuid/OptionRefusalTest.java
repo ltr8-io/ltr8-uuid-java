@@ -67,6 +67,8 @@ class OptionRefusalTest {
                 arguments("both empty", variants(), versions(), List.of(NO_VARIANTS, NO_VERSIONS)),
                 arguments("variants empty, versions outside the field", variants(), versions(16),
                         List.of(NO_VARIANTS, range(16))),
+                arguments("variants without IETF, versions empty", variants(UuidVariant.NCS_COMPATIBLE), versions(),
+                        List.of(NO_VERSIONS)),
                 arguments("variants alone", variants(UuidVariant.NCS_COMPATIBLE), UNSET_VERSIONS, List.of()),
                 arguments("versions alone, each of the field", UNSET_VARIANTS, versions(0, 4, 15), List.of()),
                 arguments("versions alone, outside the field", UNSET_VARIANTS,

@@ -467,8 +467,10 @@ public final class UuidParser {
          * {@code variants}, then {@code versions}, set to an empty list, as {@code EMPTY}; each value of
          * {@code versions} outside 0 to 15, in the order given, as {@code VERSIONS} {@code OUT_OF_RANGE} with that
          * value; then {@code versions} set while {@code variants} is set without {@link UuidVariant#IETF}, as
-         * {@code VERSIONS} {@code CONFLICT} with {@code VARIANTS}. Options a parser can be built with call it not at
-         * all. It builds nothing and throws nothing of its own: what {@code refusal} throws ends it.
+         * {@code VERSIONS} {@code CONFLICT} with {@code VARIANTS}. Where either list is empty there is no
+         * {@code CONFLICT}: the empty list is what is wrong, and is reported as {@code EMPTY}. Options a parser can be
+         * built with call it not at all. It builds nothing and throws nothing of its own: what {@code refusal} throws
+         * ends it.
          *
          * @throws NullPointerException if {@code refusal} is null
          */
