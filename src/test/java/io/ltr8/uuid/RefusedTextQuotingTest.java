@@ -60,6 +60,13 @@ class RefusedTextQuotingTest {
         assertEquals("\"\\u0022\\u005C'\"", Quoting.quote("\"\\'"));
     }
 
+    /** The range ends between the halves of U+1D7CF, so the half within it is lone, and the other is not read. */
+    @Test
+    void aRangeThatEndsInsideAPairQuotesNothingPastItsEnd() {
+        assertEquals("expected a hexadecimal digit at index 0 in \"g\\uD835\"",
+                assertThrows(UuidSyntaxException.class, () -> Uuids.parse("g\uD835\uDFCF", 0, 2)).getMessage());
+    }
+
     private static boolean escapedCategory(int codePoint) {
         return switch (Character.getType(codePoint)) {
             case Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,

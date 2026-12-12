@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -210,6 +211,13 @@ class CallerFunctionsTest {
         assertSame(Uuids.MAX, V7_ONLY.parse(V1, NOT_CALLED_VALUE, new Sentinel<>(Uuids.MAX)));
         assertSame(Uuids.MAX, V7_ONLY.reader(NOT_CALLED_VALUE, new Sentinel<>(Uuids.MAX)).read(NCS));
         assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(V4, NOT_CALLED_VALUE, UuidRefusal.throwing()));
+        for (String text : List.of(V4, V1, NCS)) {
+            byte[] octets = ("{" + text + "}").getBytes(StandardCharsets.US_ASCII);
+            assertSame(Uuids.MAX, V7_ONLY.parse(octets, 1, 37, NOT_CALLED_VALUE, new Sentinel<>(Uuids.MAX)), text);
+            assertSame(Uuids.MAX, V7_ONLY.reader(NOT_CALLED_VALUE, new Sentinel<>(Uuids.MAX)).read(octets, 1, 37), text);
+            assertThrows(UuidConstraintException.class,
+                    () -> V7_ONLY.parse(octets, 1, 37, NOT_CALLED_VALUE, UuidRefusal.throwing()), text);
+        }
     }
 
     /** Binding functions leaves the parser as it was: its verdicts never reach a caller's function. */

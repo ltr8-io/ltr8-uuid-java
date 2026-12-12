@@ -201,9 +201,10 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
   (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
 - The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
-  the first 40 code points, and escapes each character of General_Category Cc, Cf, Zl, Zp or Cs, a lone surrogate
-  among them, and `"` and `\`, by the one rule every ltr8 library quotes with (`Quoting`; `RefusedTextQuotingTest`,
-  and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the control beside it).
+  the first 40 code points of the range read and nothing outside it, and escapes each character of General_Category
+  Cc, Cf, Zl, Zp or Cs, a lone surrogate among them, and `"` and `\`, by the one rule every ltr8 library quotes with
+  (`Quoting`; `RefusedTextQuotingTest`, and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the
+  control beside it).
 - A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
@@ -212,7 +213,8 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - The caller's functions receive what the exception would carry, and the options are judged before the value
   function is called, so a refused UUID is never built; what a refusal returns is the result and is not judged again
   (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
-  `theValueFunctionIsNotCalledWhereAConstraintRefuses` and `aRefusalsReturnIsTheResultAndIsNotJudged`).
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets, and
+  `aRefusalsReturnIsTheResultAndIsNotJudged`).
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).
