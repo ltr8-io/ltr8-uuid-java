@@ -53,7 +53,8 @@ names, whose `README.md` is the contract the reader is written to. `scripts/fetc
 `../ltr8-uuid` when that holds the commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves
 one at the pin alone. CI runs it before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the
 reader fails and says to run the script; it never skips. `.suite/` is ignored by git and is in no jar. A change to the
-suite reaches this port by moving the pin, which is a change of its own, and its report gives the count of cases run.
+suite reaches this port by moving the pin, which is a change of its own, and its report gives the count of cases run,
+which `HubVectorsTest` asserts.
 
 The build compiles for Java 21 on whichever JDK runs it. The tests run on that JDK, so a change is tested on Java 21
 and on the latest by running the build under each (`JAVA_HOME`).
