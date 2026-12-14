@@ -4,6 +4,7 @@ import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
 import java.math.BigInteger;
 import java.nio.CharBuffer;
@@ -51,9 +52,12 @@ class HubVectorsTest {
     /** Every UUID the suite accepts, for the order, which no single case states. */
     private final List<UUID> accepted = Collections.synchronizedList(new ArrayList<>());
 
+    /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
+    private static final Counts COUNTS = new Counts(1690, Map.of());
+
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-uuid", FORMATS, Set.of(), this::judge));
+        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-uuid", FORMATS, Set.of(), COUNTS, this::judge));
         tests.add(dynamicTest("the order of the UUIDs the suite accepts", this::order));
         return tests;
     }
