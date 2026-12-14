@@ -194,6 +194,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   at a time, which alone names a refusal. The two must agree on every input: the same value, or the same reason and
   index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
   input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
+- A character of a text is read by `UuidParser.charAt`, never by the sequence's own method, which is an interface call in
+  a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
+  the sources).
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
   the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
