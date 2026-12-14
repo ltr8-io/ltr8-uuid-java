@@ -150,6 +150,10 @@ class HubVectorsTest {
         }
         if (c.accepted() != null) {
             values(c, differences);
+            Optional<Constraint> broken = parser.violation(uuidOf((Map<?, ?>) c.accepted()));
+            if (broken.isPresent()) {
+                differences.add("parser.violation named " + broken.get() + " of a UUID the options admit");
+            }
         } else if (c.refused().constraint() != null) {
             UUID uuid = Uuids.parse(c.input() != null ? c.input() : new String(c.octets(), StandardCharsets.UTF_8));
             Optional<Constraint> broken = parser.violation(uuid);

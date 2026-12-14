@@ -252,10 +252,11 @@ caller's functions.
   36, the 37th character, of a longer one. Every character before the index is ASCII, so the index is the same whether
   a language counts UTF-16 units, code points or UTF-8 octets, and the reason and index are the same in every port of
   this library. The message is for reading and may change.
-- **A refusal's message can be logged whatever the text.** It quotes at most the first 40 code points, and shows
-  each control, format, line or paragraph separator and surrogate character, and `"` and `\`, as `\uXXXX`, or
-  `\u{XXXXX}` beyond the Basic Multilingual Plane, so the text cannot break, forge or reorder a line of a log. Every
-  other character is quoted as it is.
+- **A refusal's message can be logged whatever the text.** It quotes at most the first 40 code points, or
+  40 octets where octets are read, each as the character of its value. It shows each control, format, line or paragraph
+  separator and surrogate character, and `"` and `\`, as `\uXXXX`, or `\u{XXXXX}` beyond the Basic Multilingual Plane,
+  so the text cannot break or forge a line of a log. Every other character is quoted as it is, and letters of a script
+  written from right to left may still be shown in another order.
 - **Write with `UUID.toString()`**, or with `Uuids.writeText` into a buffer of your own, which give the RFC's form in
   lower case whatever case was read.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
