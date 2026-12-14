@@ -53,7 +53,7 @@ class HubVectorsTest {
     private final List<UUID> accepted = Collections.synchronizedList(new ArrayList<>());
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(1690, Map.of());
+    private static final Counts COUNTS = new Counts(1813, Map.of());
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -168,7 +168,7 @@ class HubVectorsTest {
         return differences;
     }
 
-    /** The octets read over a range of a larger array; an index of the case counts octets of them. */
+    /** The octets, whole and over a range of a larger array; an index of the case counts octets of them. */
     private static void octets(String kind, byte[] octets, String text, UuidParser parser, boolean defaults, Case c,
                                List<Read> reads, List<String> differences) {
         byte[] buffer = new byte[octets.length + 5];
@@ -180,16 +180,27 @@ class HubVectorsTest {
         buffer[buffer.length - 1] = '0';
         int from = 2;
         int to = from + octets.length;
+        boolean accepts = c.accepted() != null;
+        reads.add(new Read("parser.parse(byte[] " + kind + ", 0, length)", text, 0, true,
+                () -> parser.parse(octets, 0, octets.length)));
+        same("parser.isValid(byte[] " + kind + ", 0, length)", parser.isValid(octets, 0, octets.length), accepts,
+                differences);
+        present("parser.tryParse(byte[] " + kind + ", 0, length)", parser.tryParse(octets, 0, octets.length), c,
+                differences);
+        functions("parser.parse(byte[] " + kind + ", 0, length, value, refusal)", c, text, 0, true,
+                (value, refusal) -> parser.parse(octets, 0, octets.length, value, refusal), differences);
         reads.add(new Read("parser.parse(byte[] " + kind + ", from, to)", text, from, true,
                 () -> parser.parse(buffer, from, to)));
         if (defaults) {
+            reads.add(new Read("Uuids.parse(byte[] " + kind + ", 0, length)", text, 0, true,
+                    () -> Uuids.parse(octets, 0, octets.length)));
+            same("Uuids.isValid(byte[] " + kind + ", 0, length)", Uuids.isValid(octets, 0, octets.length), accepts,
+                    differences);
             reads.add(new Read("Uuids.parse(byte[] " + kind + ", from, to)", text, from, true,
                     () -> Uuids.parse(buffer, from, to)));
-            same("Uuids.isValid(byte[] " + kind + ")", Uuids.isValid(buffer, from, to), c.accepted() != null,
-                    differences);
+            same("Uuids.isValid(byte[] " + kind + ")", Uuids.isValid(buffer, from, to), accepts, differences);
         }
-        same("parser.isValid(byte[] " + kind + ")", parser.isValid(buffer, from, to), c.accepted() != null,
-                differences);
+        same("parser.isValid(byte[] " + kind + ")", parser.isValid(buffer, from, to), accepts, differences);
         present("parser.tryParse(byte[] " + kind + ")", parser.tryParse(buffer, from, to), c, differences);
         functions("parser.parse(byte[] " + kind + ", value, refusal)", c, text, from, true,
                 (value, refusal) -> parser.parse(buffer, from, to, value, refusal), differences);
