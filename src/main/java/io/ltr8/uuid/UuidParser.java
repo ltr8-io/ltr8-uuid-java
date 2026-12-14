@@ -238,8 +238,8 @@ public final class UuidParser {
      */
     <T> T read(CharSequence text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (to - from == LENGTH && text.charAt(from + 8) == '-' && text.charAt(from + 13) == '-'
-                && text.charAt(from + 18) == '-' && text.charAt(from + 23) == '-') {
+        if (to - from == LENGTH && charAt(text, from + 8) == '-' && charAt(text, from + 13) == '-'
+                && charAt(text, from + 18) == '-' && charAt(text, from + 23) == '-') {
             long first = digits(text, from, 8);
             long second = digits(text, from + 9, 4);
             long third = digits(text, from + 14, 4);
@@ -290,7 +290,7 @@ public final class UuidParser {
     private static long digits(CharSequence text, int at, int count) {
         long digits = 0;
         for (int i = at, end = at + count; i < end; i++) {
-            digits = digits << 4 | nibble(text.charAt(i));
+            digits = digits << 4 | nibble(charAt(text, i));
         }
         return digits;
     }
@@ -301,6 +301,15 @@ public final class UuidParser {
             digits = digits << 4 | nibble(text[i] & 0xFF);
         }
         return digits;
+    }
+
+    /**
+     * The character at {@code index}. Every read of one goes through here, and a {@code String} is asked as one, so that
+     * its reads stay direct in a program that passes other sequences too, where a sequence's {@code charAt} is an
+     * interface call.
+     */
+    static char charAt(CharSequence text, int index) {
+        return text instanceof String string ? string.charAt(index) : text.charAt(index);
     }
 
     /** The digit's value, or -1: past U+007F, {@code 0x7F - c} is negative and its sign fills every bit. */
@@ -319,7 +328,7 @@ public final class UuidParser {
         // Each character is judged before the length, so that the refusal names the same index in every port, whose
         // strings count a character outside ASCII in units of their own.
         for (int i = from; i < end; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             int at = i - from;
             if (at == 8 || at == 13 || at == 18 || at == 23) {
                 if (c != '-') {

@@ -156,6 +156,13 @@ class ConfigurableParserTest {
         UuidParser parser = builder.build();
         assertEquals(List.of(4), parser.versions());
         assertFalse(parser.isValid(V7));
+
+        List<UuidVariant> variants = new ArrayList<>(List.of(UuidVariant.MICROSOFT_COMPATIBLE));
+        builder = Uuids.parser().variants(variants);
+        variants.add(UuidVariant.IETF);
+        parser = builder.build();
+        assertEquals(List.of(UuidVariant.MICROSOFT_COMPATIBLE), parser.variants());
+        assertFalse(parser.isValid(V7));
     }
 
     @Test

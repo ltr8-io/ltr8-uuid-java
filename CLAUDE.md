@@ -194,6 +194,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   at a time, which alone names a refusal. The two must agree on every input: the same value, or the same reason and
   index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
   input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
+- A character of a text is read by `UuidParser.charAt`, never by the sequence's own method, which is an interface call in
+  a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
+  the sources).
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
   the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
@@ -201,10 +204,10 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
   (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
 - The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
-  the first 40 code points of the range read and nothing outside it, and escapes each character of General_Category
-  Cc, Cf, Zl, Zp or Cs, a lone surrogate among them, and `"` and `\`, by the one rule every ltr8 library quotes with
-  (`Quoting`; `RefusedTextQuotingTest`, and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the
-  control beside it).
+  the first 40 code points of the range read, or 40 octets where octets are read, each as the character of its value,
+  and nothing outside the range. It escapes each character of General_Category Cc, Cf, Zl, Zp or Cs, a lone surrogate
+  among them, and `"` and `\`, by the one rule every ltr8 library quotes with (`Quoting`; `RefusedTextQuotingTest`, and
+  `RefusalMessageTest`, whose cases hold each end of printable ASCII and the control beside it).
 - A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its

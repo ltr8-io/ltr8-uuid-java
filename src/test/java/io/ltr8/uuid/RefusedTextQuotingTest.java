@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +66,14 @@ class RefusedTextQuotingTest {
     void aRangeThatEndsInsideAPairQuotesNothingPastItsEnd() {
         assertEquals("expected a hexadecimal digit at index 0 in \"g\\uD835\"",
                 assertThrows(UuidSyntaxException.class, () -> Uuids.parse("g\uD835\uDFCF", 0, 2)).getMessage());
+    }
+
+    /** Forty octets of U+00E9 are twenty characters of the text, and each is quoted as the character of its value. */
+    @Test
+    void overOctetsTheBoundCountsOctetsAndEachIsQuotedAsTheCharacterOfItsValue() {
+        byte[] octets = "\u00E9".repeat(21).getBytes(StandardCharsets.UTF_8);
+        assertEquals("expected a hexadecimal digit at index 0 in \"" + "\u00C3\u00A9".repeat(20) + "...\"",
+                assertThrows(UuidSyntaxException.class, () -> Uuids.parse(octets, 0, octets.length)).getMessage());
     }
 
     private static boolean escapedCategory(int codePoint) {

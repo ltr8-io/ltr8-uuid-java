@@ -148,6 +148,9 @@ class PublicSurfaceTest {
         }
         assertEquals("io.ltr8.uuid " + Set.of("io.ltr8.uuid"), module.name() + " "
                 + module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
+        // An export to modules it names compiles here, and in no module of a caller's.
+        assertTrue(module.exports().stream().noneMatch(ModuleDescriptor.Exports::isQualified),
+                () -> module.exports().toString());
     }
 
     @Test
@@ -204,7 +207,10 @@ class PublicSurfaceTest {
         return true;
     }
 
-    /** The public members {@code type} declares, constructors and fields included, as name and parameter types. */
+    /**
+     * The public members {@code type} declares, constructors and fields included, as name and parameter types. A field
+     * is a constant, {@code static} and {@code final}, and one a caller could assign is named with its modifiers.
+     */
     private static Set<String> publicMembers(Class<?> type) {
         Set<String> members = new TreeSet<>();
         for (Method method : type.getDeclaredMethods()) {
@@ -223,7 +229,8 @@ class PublicSurfaceTest {
         }
         for (Field field : type.getDeclaredFields()) {
             if (Modifier.isPublic(field.getModifiers())) {
-                members.add("field " + field.getName());
+                boolean constant = Modifier.isStatic(field.getModifiers()) && Modifier.isFinal(field.getModifiers());
+                members.add((constant ? "" : Modifier.toString(field.getModifiers()) + " ") + "field " + field.getName());
             }
         }
         return members;
