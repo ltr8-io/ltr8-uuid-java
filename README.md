@@ -212,6 +212,8 @@ families a UUID's layout can belong to: `NCS_COMPATIBLE`, `IETF`, `MICROSOFT_COM
 two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option`) and what is wrong with it
 (`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidRefusal` and `UuidOptionRefusal` are the
 caller's functions.
+A minor version may add a reason or a constraint; a caller that matches every reason, or every
+constraint, keeps a default arm.
 
 ## Conformance to RFC 9562
 
