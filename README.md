@@ -22,7 +22,9 @@ generated (see [What is not covered](#what-is-not-covered)).
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.uuid`, exporting the package `io.ltr8.uuid`.
-- No dependencies.
+- One runtime dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a refused text's characters and quotes
+  it, and none outside the ltr8 libraries.
 - Maven coordinates `io.ltr8:ltr8-uuid`. Nothing is released yet; `./gradlew publishToMavenLocal` installs
   `io.ltr8:ltr8-uuid:1.0.0-SNAPSHOT` in `~/.m2`:
 
@@ -254,11 +256,14 @@ constraint, keeps a default arm.
   36, the 37th character, of a longer one. Every character before the index is ASCII, so the index is the same whether
   a language counts UTF-16 units, code points or UTF-8 octets, and the reason and index are the same in every port of
   this library. The message is for reading and may change.
-- **A refusal's message can be logged whatever the text.** It quotes at most the first 40 code points, or
-  40 octets where octets are read, each as the character of its value. It shows each control, format, line or paragraph
-  separator and surrogate character, and `"` and `\`, as `\uXXXX`, or `\u{XXXXX}` beyond the Basic Multilingual Plane,
-  so the text cannot break or forge a line of a log. Every other character is quoted as it is, and letters of a script
-  written from right to left may still be shown in another order.
+- **A refusal's message can be logged whatever the text.** It quotes the text as every ltr8 library quotes text it
+  refused, by ltr8-unicode-units' quotation: in double quotes, its first 40 code points, and `...` where more follow.
+  It shows each control, line or paragraph separator, surrogate and invisible character, and `"` and `\`, as `\uXXXX`,
+  or `\u{XXXXX}` beyond the Basic Multilingual Plane, so the text cannot break or forge a line of a log. Every other
+  character is quoted as it is, and letters of a script written from right to left may still be shown in another
+  order. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of a sequence that is no UTF-8
+  (Unicode §3.9) as U+FFFD, and a length refused is counted in those characters. The message holds nothing more of
+  the text.
 - **Write with `UUID.toString()`**, or with `Uuids.writeText` into a buffer of your own, which give the RFC's form in
   lower case whatever case was read.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
@@ -298,7 +303,7 @@ Bytes allocated per call, for `919108f7-52d1-4320-9bac-f847db4148a8`, refused wi
 value** is what a successful call allocates and drops: its bytes less those of `new UUID(most, least)`. A
 `tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a `boolean`, the figure is
 everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of it the stack
-trace, which grows with the caller's stack: these were measured with the parse called from a frame 93 deep.
+trace, which grows with the caller's stack: these were measured with the parse called from a frame 103 deep.
 
 The text is read by index and never copied short of a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
@@ -338,10 +343,11 @@ on every run; compiled code only allocates less, because C2's escape analysis re
 `Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates,
 a thrown refusal's at the depth of stack stated.
 
-`UuidParseAllocationTest` holds these figures. All but a thrown refusal's are held exactly, on any JDK: zero where the
-figure is zero, and otherwise the bytes of the same objects built by the test, the `UUID`, the `Optional` around it
-or the view of the octets. A thrown refusal's figure is this JDK's own, and another JDK's stack trace is of another
-size, so the test holds it to a ceiling a quarter above the figure. `./gradlew parseAllocation` runs it, and `test`
+`UuidParseAllocationTest` holds these figures, each exactly: zero where the figure is zero, the bytes of the same
+objects built by the test where a call returns a value, the `UUID`, the `Optional` around it or the view of the
+octets, and the figure itself for a thrown refusal. A thrown refusal is measured from a stack made up to the same
+depth whatever runs the test, and `parseAllocation` sets the object layout the figures are of, which is every JDK's
+default from 21 to 26, so they come out the same on Java 21 to 27. `./gradlew parseAllocation` runs it, and `test`
 runs it.
 
 ## Speed

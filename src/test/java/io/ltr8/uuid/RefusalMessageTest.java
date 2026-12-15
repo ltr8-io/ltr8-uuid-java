@@ -27,7 +27,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * A refusal's message can be logged whatever the text: it quotes at most the first 40 code points, and shows each
- * control, format, separator and surrogate character, and the quote and backslash, as its escape ({@link Quoting}).
+ * control, separator and invisible character, and the quote and backslash, as its escape, by ltr8-unicode-units'
+ * {@link io.ltr8.unicode.units.Quote#of}.
  */
 class RefusalMessageTest {
 

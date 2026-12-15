@@ -19,7 +19,10 @@ package io.ltr8.uuid;
  * Thrown by {@link Uuids#parse}, and by {@link UuidRefusal#throwing()} in any parse given it, when the text is not a
  * UUID's 36-character form, and by nothing else.
  * {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every port of this
- * library; the message is for reading, and may change.
+ * library; the message is for reading, and may change. It quotes the text as every {@code ltr8} library quotes text
+ * it refused, by ltr8-unicode-units' quotation: its first 40 code points, octets as the text UTF-8 decodes them to,
+ * each control, separator and invisible character escaped. It holds nothing more of the text, and counts the text's
+ * characters as code points, each maximal subpart of octets that are no UTF-8 one.
  */
 public final class UuidSyntaxException extends IllegalArgumentException {
 
@@ -77,11 +80,11 @@ public final class UuidSyntaxException extends IllegalArgumentException {
     }
 
     private static String message(Reason reason, int index, CharSequence text, int from, int to) {
-        String quoted = " in " + Quoting.quote(text, from, to);
+        String quoted = " in " + UuidParser.quote(text, from, to);
         return switch (reason) {
             case SEPARATOR -> "expected '-' at index " + index + quoted;
             case DIGIT -> "expected a hexadecimal digit at index " + index + quoted;
-            case LENGTH -> "expected 36 characters, found " + (to - from) + quoted;
+            case LENGTH -> "expected 36 characters, found " + UuidParser.codePoints(text, from, to) + quoted;
         };
     }
 }

@@ -1,6 +1,11 @@
 # ltr8-uuid — RFC 9562 UUIDs
 
-A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of RFC 9562. It depends on nothing.
+A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of RFC 9562. Its runtime
+dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
+It has one, ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`): a
+refused text's length in code points, and its quotation, are that library's, and this one holds no copy of them.
+Where the JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer itself; this
+library does not go round it.
 
 The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
 what it lacks: `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and nothing else, from a
@@ -136,7 +141,7 @@ part; the upload is `curl`.
 
 ## Conventions
 
-- Java 21, and no runtime dependency; JUnit (Jupiter) for tests only.
+- Java 21, and no runtime dependency outside the ltr8 libraries; JUnit (Jupiter) for tests only.
 - **A comment says why, never what.** The code says what it does and a test's name says what must hold. A comment
   earns its place with the invariant a reader would break or the reason the obvious alternative is wrong. Present
   tense, current contract: no dates, no "used to", no "no longer". An edit deletes the comments it makes untrue.
@@ -169,8 +174,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `nilIsOfTheNcsCompatibleVariant`).
 - The public types and their public members are exactly those `PublicSurfaceTest` lists; `Uuids` has static members
   alone and a private constructor, and the parser, its builder, its reader and the exceptions have no public or
-  protected constructor. The module `io.ltr8.uuid` exports the one package of that name
-  (`PublicSurfaceTest.theModuleExportsTheOnePackage`).
+  protected constructor. The module `io.ltr8.uuid` exports the one package of that name and requires `java.base`
+  and `io.ltr8.unicode.units` alone, neither transitively
+  (`PublicSurfaceTest.theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone`).
 - `parse` takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
   `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
   character next to each range is refused: `:`, `@`, U+0060, `g` and `G` (`ParseTest`, the cases not hexadecimal).
@@ -201,14 +207,21 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
   the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
-  each is held exactly, against the same objects built by the test. A thrown refusal is held only to a ceiling, a
-  quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
-  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
-- The reason and index of a refusal are the contract across ports; the message is not. The message quotes at most
-  the first 40 code points of the range read, or 40 octets where octets are read, each as the character of its value,
-  and nothing outside the range. It escapes each character of General_Category Cc, Cf, Zl, Zp or Cs, a lone surrogate
-  among them, and `"` and `\`, by the one rule every ltr8 library quotes with (`Quoting`; `RefusedTextQuotingTest`, and
-  `RefusalMessageTest`, whose cases hold each end of printable ASCII and the control beside it).
+  each is held exactly, against the same objects built by the test, and a thrown refusal exactly to the README's
+  figure (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). The
+  figures are of one object layout, which `parseAllocation` sets, since JDK 27's default is compact object headers and
+  24 takes the flag only as experimental; and a thrown refusal's of a stack made up to a fixed depth
+  (`AllocationProbe.CALLER_DEPTH`), since its stack trace grows with the caller's and the runner's differs. A
+  refusal's message is built by concatenation, not `String.format`, whose `Formatter` allocates otherwise on each
+  JDK.
+- The reason and index of a refusal are the contract across ports; the message is not. A message holds nothing of
+  the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at most, of the range read and
+  nothing outside it; octets are quoted as the text UTF-8 decodes them to, not each as the character of its value
+  (`RefusedTextQuotingTest`, and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the control
+  beside it). A length refused is counted in code points, of octets each maximal subpart of a sequence that is no
+  UTF-8 one, as ltr8-unicode-units counts them; the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for
+  the three octets of an encoded surrogate, `ED A0 80`
+  (`RefusedTextQuotingTest.theLengthCountsTheCharactersInCodePoints`).
 - A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its

@@ -15,6 +15,8 @@
  */
 package io.ltr8.uuid;
 
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
 import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidOptionRefusal.Option;
 import io.ltr8.uuid.UuidOptionRefusal.Violation;
@@ -310,6 +312,20 @@ public final class UuidParser {
      */
     static char charAt(CharSequence text, int index) {
         return text instanceof String string ? string.charAt(index) : text.charAt(index);
+    }
+
+    /**
+     * The characters of a refused text; of octets, those UTF-8 decodes them to, each maximal subpart of an ill-formed
+     * sequence one, the one U+FFFD a decoder substitutes for it.
+     */
+    static int codePoints(CharSequence text, int from, int to) {
+        return text instanceof Octets octets ? CodePoints.length(octets.octets, from, to)
+                : CodePoints.length(text, from, to);
+    }
+
+    /** The quotation of a refused text; of octets, of the text UTF-8 decodes them to, counted as {@link #codePoints}. */
+    static String quote(CharSequence text, int from, int to) {
+        return text instanceof Octets octets ? Quote.of(octets.octets, from, to) : Quote.of(text, from, to);
     }
 
     /** The digit's value, or -1: past U+007F, {@code 0x7F - c} is negative and its sign fills every bit. */
