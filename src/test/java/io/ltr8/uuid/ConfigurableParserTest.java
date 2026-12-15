@@ -208,17 +208,17 @@ class ConfigurableParserTest {
     }
 
     @Test
-    void aRefusalCarriesTheConstraintAndTheUuid() {
+    void aRefusalCarriesTheConstraintAndNothingOfTheUuid() {
         UuidConstraintException variant = assertThrows(UuidConstraintException.class, () -> IETF.parse(NIL));
-        assertEquals(Constraint.VARIANTS + " " + Uuids.NIL, variant.constraint() + " " + variant.uuid());
-        assertEquals(NIL + " is of the variant NCS_COMPATIBLE, which is not admitted", variant.getMessage());
+        assertEquals(Constraint.VARIANTS, variant.constraint());
+        assertEquals("expected a UUID of a variant the parser admits", variant.getMessage());
         UuidConstraintException versionless = assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(NIL));
-        assertEquals(Constraint.VERSIONS + " " + Uuids.NIL, versionless.constraint() + " " + versionless.uuid());
-        assertEquals(NIL + " is of the variant NCS_COMPATIBLE, which has no version", versionless.getMessage());
+        assertEquals(Constraint.VERSIONS, versionless.constraint());
+        assertEquals("expected a UUID of a version the parser admits", versionless.getMessage());
         UuidConstraintException version = assertThrows(UuidConstraintException.class,
                 () -> V7_ONLY.parse(V4.toUpperCase()));
-        assertEquals(Constraint.VERSIONS + " " + Uuids.parse(V4), version.constraint() + " " + version.uuid());
-        assertEquals(V4 + " is version 4, which is not admitted", version.getMessage());
+        assertEquals(Constraint.VERSIONS, version.constraint());
+        assertEquals("expected a UUID of a version the parser admits", version.getMessage());
         assertTrue(version instanceof IllegalArgumentException);
     }
 

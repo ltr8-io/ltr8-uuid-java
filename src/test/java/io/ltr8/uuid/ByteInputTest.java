@@ -64,12 +64,14 @@ class ByteInputTest {
     void aCallersRefusalIsHandedTheOctetsAsCharactersOfTheirValues() {
         byte[] buffer = ("\u00e9=" + V1.replace('9', '\u00e9') + ";").getBytes(StandardCharsets.UTF_8);
         List<String> calls = new ArrayList<>();
-        UuidRefusal<UUID> recording = (text, from, to, reason, index) -> {
+        UuidRefusal<UUID> recording = UuidRefusal.of((text, from, to, reason, index) -> {
             calls.add(text.length() + " " + text.subSequence(from, to) + " " + reason + " " + index + " "
                     + (int) text.charAt(index) + " " + text.toString().equals(new String(buffer,
                     StandardCharsets.ISO_8859_1)));
             return Uuids.NIL;
-        };
+        }, (text, from, to, constraint, most, least) -> {
+            throw new AssertionError(constraint);
+        });
         assertEquals(Uuids.NIL, Uuids.parse(buffer, 3, buffer.length - 1, UUID::new, recording));
         assertEquals(List.of(buffer.length + " c232ab00-\u00c3\u00a9414-11ec-b3c8-\u00c3\u00a9f6bdeced846 "
                 + Reason.DIGIT + " 12 195 true"), calls);
@@ -94,7 +96,8 @@ class ByteInputTest {
         };
         assertEquals(Uuids.MAX, V7_ONLY.reader(UUID::new, recording).read(buffer, 1, 37));
         assertEquals(List.of(V1 + " " + Constraint.VERSIONS + " " + v1), calls);
-        assertEquals(v1, assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(buffer, 1, 37)).uuid());
+        assertEquals(Constraint.VERSIONS,
+                assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(buffer, 1, 37)).constraint());
     }
 
     @Test
@@ -116,7 +119,7 @@ class ByteInputTest {
         } catch (UuidSyntaxException e) {
             return "syntax " + e.reason() + " " + (e.index() + by);
         } catch (UuidConstraintException e) {
-            return "constraint " + e.constraint() + " " + e.uuid();
+            return "constraint " + e.constraint();
         }
     }
 

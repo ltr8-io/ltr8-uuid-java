@@ -148,7 +148,7 @@ class ExactFormOracleTest {
         // A thrown refusal is built from the scan's answer; its stack trace makes it the slowest form, checked once.
         boolean throwing = from == 0 && to == buffer.length();
         if (throwing) {
-            assertEquals(expected, outcome(() -> parser.parse(buffer)), where);
+            assertEquals(expected, outcome(() -> parser.parse(buffer), () -> UuidParser.ANY.parse(buffer)), where);
         }
         assertEquals(expected.startsWith("value"), parser.isValid(buffer, from, to), where);
         assertEquals(value(expected), parser.tryParse(buffer, from, to), where);
@@ -175,23 +175,28 @@ class ExactFormOracleTest {
         Recording recording = new Recording(octets, octetFrom, octetTo);
         assertEquals(expectedOfOctets, parser.read(octets, octetFrom, octetTo, recording, recording), where);
         if (throwing) {
-            assertEquals(expectedOfOctets, outcome(() -> parser.parse(octets, octetFrom, octetTo)), where);
+            assertEquals(expectedOfOctets, outcome(() -> parser.parse(octets, octetFrom, octetTo),
+                    () -> UuidParser.ANY.parse(octets, octetFrom, octetTo)), where);
         }
         assertEquals(expectedOfOctets.startsWith("value"), parser.isValid(octets, octetFrom, octetTo), where);
         assertEquals(value(expectedOfOctets), parser.tryParse(octets, octetFrom, octetTo), where);
         assertEquals(expected, shifted(expectedOfOctets, from - octetFrom), where);
     }
 
-    /** What a throwing parse came to, in {@link Recording}'s words. */
-    private static String outcome(Supplier<UUID> parse) {
+    /**
+     * What a throwing parse came to, in {@link Recording}'s words: a constraint refusal holds nothing of the text, so
+     * the UUID it refused is {@code any}'s.
+     */
+    private static String outcome(Supplier<UUID> parse, Supplier<UUID> any) {
         try {
             UUID uuid = parse.get();
             return "value " + uuid.getMostSignificantBits() + " " + uuid.getLeastSignificantBits();
         } catch (UuidSyntaxException e) {
             return "syntax " + e.reason() + " at " + e.index();
         } catch (UuidConstraintException e) {
-            return "constraint " + e.constraint() + " " + e.uuid().getMostSignificantBits() + " "
-                    + e.uuid().getLeastSignificantBits();
+            UUID refused = any.get();
+            return "constraint " + e.constraint() + " " + refused.getMostSignificantBits() + " "
+                    + refused.getLeastSignificantBits();
         }
     }
 

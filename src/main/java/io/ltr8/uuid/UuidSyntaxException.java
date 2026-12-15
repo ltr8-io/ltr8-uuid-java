@@ -19,10 +19,10 @@ package io.ltr8.uuid;
  * Thrown by {@link Uuids#parse}, and by {@link UuidRefusal#throwing()} in any parse given it, when the text is not a
  * UUID's 36-character form, and by nothing else.
  * {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every port of this
- * library; the message is for reading, and may change. It quotes the text as every {@code ltr8} library quotes text
- * it refused, by ltr8-unicode-units' quotation: its first 40 code points, octets as the text UTF-8 decodes them to,
- * each control, separator and invisible character escaped. It holds nothing more of the text, and counts the text's
- * characters as code points, each maximal subpart of octets that are no UTF-8 one.
+ * library; the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to
+ * log</b>: its message states the reason, the index and the text's length, counted in code points, each maximal
+ * subpart of octets that are no UTF-8 one, and quotes nothing. A caller that wants to show the text quotes it
+ * itself, with ltr8-unicode-units' {@code io.ltr8.unicode.units.Quote}.
  */
 public final class UuidSyntaxException extends IllegalArgumentException {
 
@@ -80,11 +80,10 @@ public final class UuidSyntaxException extends IllegalArgumentException {
     }
 
     private static String message(Reason reason, int index, CharSequence text, int from, int to) {
-        String quoted = " in " + UuidParser.quote(text, from, to);
         return switch (reason) {
-            case SEPARATOR -> "expected '-' at index " + index + quoted;
-            case DIGIT -> "expected a hexadecimal digit at index " + index + quoted;
-            case LENGTH -> "expected 36 characters, found " + UuidParser.codePoints(text, from, to) + quoted;
+            case SEPARATOR -> "expected '-' at index " + index;
+            case DIGIT -> "expected a hexadecimal digit at index " + index;
+            case LENGTH -> "expected 36 characters, found " + UuidParser.codePoints(text, from, to);
         };
     }
 }

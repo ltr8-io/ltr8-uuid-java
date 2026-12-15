@@ -74,7 +74,7 @@ class CallerFunctionsTest {
     };
 
     /** What a parse came to, compared whole: the value, or the exception's type, codes, message and UUID. */
-    private record Outcome(Object value, Class<?> type, Object code, int index, String message, UUID uuid) {
+    private record Outcome(Object value, Class<?> type, Object code, int index, String message) {
     }
 
     /** Every parser of {@link ConfigurableParserTest}, and the one {@link Uuids}' forms stand for. */
@@ -154,8 +154,9 @@ class CallerFunctionsTest {
                 assertEquals(List.of("syntax 1 " + to + " " + e.reason() + " " + e.index()), recording.calls, text);
                 assertSame(Recording.SYNTAX, answered, text);
             } catch (UuidConstraintException e) {
+                UUID refused = UuidParser.ANY.parse(buffer, 1, to);
                 assertEquals(List.of("constraint 1 " + to + " " + e.constraint() + " "
-                        + e.uuid().getMostSignificantBits() + " " + e.uuid().getLeastSignificantBits()),
+                        + refused.getMostSignificantBits() + " " + refused.getLeastSignificantBits()),
                         recording.calls, text);
                 assertSame(Recording.CONSTRAINT, answered, text);
             }
@@ -251,17 +252,28 @@ class CallerFunctionsTest {
     }
 
     @Test
-    void aRefusalOfTextAloneIsALambdaAndItsConstraintRefusalThrowsAsThrowingDoes() {
-        UuidRefusal<UUID> nil = (text, from, to, reason, index) -> Uuids.NIL;
-        assertSame(Uuids.NIL, Uuids.parse("not a uuid", UUID::new, nil));
-        assertSame(Uuids.NIL, UuidParser.ANY.reader(UUID::new, nil).read(V4 + "0"));
-        for (String text : List.of(V4, NCS)) {
-            UuidConstraintException expected = assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(text));
-            UuidConstraintException thrown = assertThrows(UuidConstraintException.class,
-                    () -> V7_ONLY.parse(text, UUID::new, nil));
-            assertEquals(expected.constraint() + " " + expected.uuid() + " " + expected.getMessage(),
-                    thrown.constraint() + " " + thrown.uuid() + " " + thrown.getMessage());
-        }
+    void ofRoutesEachKindToItsOwnFunction() {
+        UuidRefusal<String> routed = UuidRefusal.of((text, from, to, reason, index) -> "syntax " + reason + " " + index,
+                (text, from, to, constraint, most, least) -> "constraint " + constraint + " " + new UUID(most, least));
+        UuidValue<String> value = (most, least) -> "value";
+        assertEquals("syntax " + Reason.DIGIT + " 0", Uuids.parse("not a uuid", value, routed));
+        assertEquals("syntax " + Reason.LENGTH + " 36", UuidParser.ANY.reader(value, routed).read(V4 + "0"));
+        assertEquals("constraint " + Constraint.VERSIONS + " " + V4, V7_ONLY.parse(V4, value, routed));
+        assertEquals("constraint " + Constraint.VARIANTS + " " + NIL,
+                Uuids.parser().variants(UuidVariant.IETF).build().parse(NIL, value, routed));
+    }
+
+    /** A refusal made by {@code of} answers every refusal as it says, never throwing, however long the text. */
+    @Test
+    void aRefusalMadeByOfNeverThrows() {
+        UuidRefusal<UUID> nil = UuidRefusal.of((text, from, to, reason, index) -> Uuids.NIL,
+                (text, from, to, constraint, most, least) -> Uuids.NIL);
+        String longText = V4 + "0".repeat(1 << 24);
+        assertSame(Uuids.NIL, Uuids.parse(longText, UUID::new, nil));
+        byte[] octets = longText.getBytes(StandardCharsets.US_ASCII);
+        assertSame(Uuids.NIL, Uuids.parse(octets, 0, octets.length, UUID::new, nil));
+        assertSame(Uuids.NIL, V7_ONLY.parse(V4, UUID::new, nil));
+        assertSame(Uuids.NIL, V7_ONLY.parse(NCS, UUID::new, nil));
     }
 
     @Test
@@ -310,11 +322,11 @@ class CallerFunctionsTest {
 
     private static Outcome outcome(Supplier<Object> parse) {
         try {
-            return new Outcome(parse.get(), null, null, 0, null, null);
+            return new Outcome(parse.get(), null, null, 0, null);
         } catch (UuidSyntaxException e) {
-            return new Outcome(null, e.getClass(), e.reason(), e.index(), e.getMessage(), null);
+            return new Outcome(null, e.getClass(), e.reason(), e.index(), e.getMessage());
         } catch (UuidConstraintException e) {
-            return new Outcome(null, e.getClass(), e.constraint(), 0, e.getMessage(), e.uuid());
+            return new Outcome(null, e.getClass(), e.constraint(), 0, e.getMessage());
         }
     }
 

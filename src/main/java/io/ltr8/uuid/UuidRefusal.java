@@ -17,6 +17,7 @@ package io.ltr8.uuid;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
+import java.util.Objects;
 
 /**
  * Answers a parse's refusal, given as arguments and not as an exception: what a parse calls in place of throwing, so
@@ -25,14 +26,11 @@ import io.ltr8.uuid.UuidSyntaxException.Reason;
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
- * call. {@link #throwing()} is the refusal {@code parse} uses.
- *
- * <p>A parser with no option set refuses no UUID, so its refusal can be a lambda of {@link #syntax} alone,
- * {@link #constraint} keeping its default.
+ * call. {@link #syntax} and {@link #constraint} are both required: {@link #of} makes a refusal of one function for
+ * each. {@link #throwing()} is the refusal {@code parse} uses.
  *
  * @param <T> the value the parse returns
  */
-@FunctionalInterface
 public interface UuidRefusal<T> {
 
     /**
@@ -47,13 +45,54 @@ public interface UuidRefusal<T> {
     /**
      * Answers a UUID the parser's options refuse: the text over {@code [from, to)} of {@code text} is a UUID's form,
      * and the UUID it names, whose halves are {@code most} and {@code least} as {@link java.util.UUID#UUID(long, long)}
-     * takes them, breaks {@code constraint}, the first option in judging order it breaks. Unless overridden, throws
-     * the {@link UuidConstraintException} {@link #throwing()} throws.
+     * takes them, breaks {@code constraint}, the first option in judging order it breaks.
      *
      * @return the parse's result
      */
-    default T constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
-        return UuidRefusal.<T>throwing().constraint(text, from, to, constraint, most, least);
+    T constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least);
+
+    /**
+     * {@link UuidRefusal#syntax} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface SyntaxFunction<T> {
+
+        /** As {@link UuidRefusal#syntax}. */
+        T syntax(CharSequence text, int from, int to, Reason reason, int index);
+    }
+
+    /**
+     * {@link UuidRefusal#constraint} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface ConstraintFunction<T> {
+
+        /** As {@link UuidRefusal#constraint}. */
+        T constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least);
+    }
+
+    /**
+     * The refusal that answers text not of the form with {@code syntax}, and a UUID the options refuse with
+     * {@code constraint}.
+     */
+    static <T> UuidRefusal<T> of(SyntaxFunction<T> syntax, ConstraintFunction<T> constraint) {
+        Objects.requireNonNull(syntax, "syntax");
+        Objects.requireNonNull(constraint, "constraint");
+        return new UuidRefusal<>() {
+            @Override
+            public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                return syntax.syntax(text, from, to, reason, index);
+            }
+
+            @Override
+            public T constraint(CharSequence text, int from, int to, Constraint broken, long most, long least) {
+                return constraint.constraint(text, from, to, broken, most, least);
+            }
+        };
     }
 
     /**

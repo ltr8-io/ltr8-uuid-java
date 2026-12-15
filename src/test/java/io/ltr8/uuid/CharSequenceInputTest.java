@@ -52,8 +52,9 @@ class CharSequenceInputTest {
             if (reason == null) {
                 return this;
             }
-            return new Outcome(null, reason, index + by,
-                    message.replace(" at index " + index + " in ", " at index " + (index + by) + " in "));
+            String at = " at index " + index;
+            return new Outcome(null, reason, index + by, !message.endsWith(at) ? message
+                    : message.substring(0, message.length() - at.length()) + " at index " + (index + by));
         }
     }
 

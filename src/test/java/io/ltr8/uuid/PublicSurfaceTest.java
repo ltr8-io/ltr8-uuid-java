@@ -60,7 +60,8 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("Uuids", "UuidSyntaxException", "UuidSyntaxException$Reason", "UuidVariant", "UuidParser",
                 "UuidParser$Builder", "UuidConstraintException", "UuidConstraintException$Constraint", "UuidValue",
-                "UuidRefusal", "UuidReader", "UuidOptionRefusal", "UuidOptionRefusal$Option",
+                "UuidRefusal", "UuidRefusal$SyntaxFunction", "UuidRefusal$ConstraintFunction", "UuidReader",
+                "UuidOptionRefusal", "UuidOptionRefusal$Option",
                 "UuidOptionRefusal$Violation"), exported);
     }
 
@@ -94,8 +95,21 @@ class PublicSurfaceTest {
         assertEquals(Set.of("of(long,long)"), publicMembers(UuidValue.class));
         assertTrue(UuidValue.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
-                "constraint(CharSequence,int,int,Constraint,long,long)", "throwing()"), publicMembers(UuidRefusal.class));
-        assertTrue(UuidRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+                "constraint(CharSequence,int,int,Constraint,long,long)", "throwing()",
+                "of(SyntaxFunction,ConstraintFunction)"), publicMembers(UuidRefusal.class));
+        // No lambda: one of syntax alone would throw for a UUID a parser's options refuse.
+        assertFalse(UuidRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        for (Method method : UuidRefusal.class.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers())) {
+                assertTrue(Modifier.isAbstract(method.getModifiers()), method::toString);
+            }
+        }
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)"),
+                publicMembers(UuidRefusal.SyntaxFunction.class));
+        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,long,long)"),
+                publicMembers(UuidRefusal.ConstraintFunction.class));
+        assertTrue(UuidRefusal.SyntaxFunction.class.isAnnotationPresent(FunctionalInterface.class));
+        assertTrue(UuidRefusal.ConstraintFunction.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("read(CharSequence)", "read(CharSequence,int,int)", "read(byte[],int,int)", "parser()"),
                 publicMembers(UuidReader.class));
     }
@@ -170,7 +184,7 @@ class PublicSurfaceTest {
 
     @Test
     void theConstraintExceptionHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("constraint()", "uuid()"), publicMembers(UuidConstraintException.class));
+        assertEquals(Set.of("constraint()"), publicMembers(UuidConstraintException.class));
         assertEquals(IllegalArgumentException.class, UuidConstraintException.class.getSuperclass());
     }
 

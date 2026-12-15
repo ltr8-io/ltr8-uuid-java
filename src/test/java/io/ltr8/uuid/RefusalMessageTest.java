@@ -15,49 +15,66 @@
  */
 package io.ltr8.uuid;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-
-import java.util.stream.Stream;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-/**
- * A refusal's message can be logged whatever the text: it quotes at most the first 40 code points, and shows each
- * control, separator and invisible character, and the quote and backslash, as its escape, by ltr8-unicode-units'
- * {@link io.ltr8.unicode.units.Quote#of}.
- */
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/** A refusal's message names the fault, the index and the text's length, whatever the text. */
 class RefusalMessageTest {
+
+    private static final String VALID = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
     static Stream<Arguments> messages() {
         return Stream.of(
-                arguments("f81d4fae7dec-11d0-a765-00a0c91e6bf6",
-                        "expected '-' at index 8 in \"f81d4fae7dec-11d0-a765-00a0c91e6bf6\""),
-                arguments("{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}",
-                        "expected a hexadecimal digit at index 0 in \"{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}\""),
-                arguments("f81d4fae", "expected 36 characters, found 8 in \"f81d4fae\""),
-                arguments("", "expected 36 characters, found 0 in \"\""),
-                arguments("f81d4fae-7dec-11d0-a765-00a0c91e6bf6" + "0".repeat(1000),
-                        "expected 36 characters, found 1036 in \"f81d4fae-7dec-11d0-a765-00a0c91e6bf60000...\""),
-                arguments("x".repeat(40), "expected a hexadecimal digit at index 0 in \"" + "x".repeat(40) + "\""),
-                arguments("x".repeat(41), "expected a hexadecimal digit at index 0 in \"" + "x".repeat(40) + "...\""),
-                arguments("f81d4fae\n[INFO] forged", "expected '-' at index 8 in \"f81d4fae\\u000A[INFO] forged\""),
-                arguments("\u202Ef81d4fae", "expected a hexadecimal digit at index 0 in \"\\u202Ef81d4fae\""),
-                // Each end of printable ASCII, U+0020 and U+007E, is quoted as it is, and the control beside it escaped.
-                arguments("\u001F", "expected a hexadecimal digit at index 0 in \"\\u001F\""),
-                arguments(" ", "expected a hexadecimal digit at index 0 in \" \""),
-                arguments("~", "expected a hexadecimal digit at index 0 in \"~\""),
-                arguments("\u007F", "expected a hexadecimal digit at index 0 in \"\\u007F\""),
-                arguments("\"\\", "expected a hexadecimal digit at index 0 in \"\\u0022\\u005C\""),
-                arguments("\uD835\uDFCF", "expected a hexadecimal digit at index 0 in \"\uD835\uDFCF\""));
+                arguments("f81d4fae7dec-11d0-a765-00a0c91e6bf6", "expected '-' at index 8"),
+                arguments("{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}", "expected a hexadecimal digit at index 0"),
+                arguments("f81d4fae", "expected 36 characters, found 8"),
+                arguments("", "expected 36 characters, found 0"),
+                arguments(VALID + "0".repeat(1000), "expected 36 characters, found 1036"),
+                arguments("f81d4fae\n[INFO] forged", "expected '-' at index 8"),
+                arguments("\u202Ef81d4fae", "expected a hexadecimal digit at index 0"),
+                arguments("\uD835\uDFCF", "expected a hexadecimal digit at index 0"));
     }
 
     @ParameterizedTest
     @MethodSource("messages")
-    void theMessageNamesTheFaultAndQuotesTheTextSafely(String text, String message) {
+    void theMessageNamesTheFaultAndTheIndexOrLength(String text, String message) {
         assertEquals(message, assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text)).getMessage());
+    }
+
+    /**
+     * The characters after 36 in place are counted in code points: a pair one, and of octets each character one and
+     * each maximal subpart of a sequence that is no UTF-8 one.
+     */
+    @Test
+    void theLengthCountsTheCharactersInCodePoints() {
+        assertEquals(37, found(() -> Uuids.parse(VALID + "\uD83D\uDE00")));
+        assertEquals(37, found(() -> Uuids.parse(new StringBuilder(VALID + "\uD83D\uDE00"))));
+        byte[] accented = (VALID + "\u00E9").getBytes(StandardCharsets.UTF_8);
+        assertEquals(37, found(() -> Uuids.parse(accented, 0, accented.length)));
+        byte[] cut = (VALID + "\u0000\u0000").getBytes(StandardCharsets.US_ASCII);
+        cut[36] = (byte) 0xE2;
+        cut[37] = (byte) 0x82;
+        assertEquals(37, found(() -> Uuids.parse(cut, 0, cut.length)));
+        byte[] surrogate = (VALID + "\u0000\u0000\u0000").getBytes(StandardCharsets.US_ASCII);
+        surrogate[36] = (byte) 0xED;
+        surrogate[37] = (byte) 0xA0;
+        surrogate[38] = (byte) 0x80;
+        assertEquals(39, found(() -> Uuids.parse(surrogate, 0, surrogate.length)));
+    }
+
+    private static int found(Executable parse) {
+        String message = assertThrows(UuidSyntaxException.class, parse).getMessage();
+        String prefix = "expected 36 characters, found ";
+        assertEquals(prefix, message.substring(0, prefix.length()), message);
+        return Integer.parseInt(message.substring(prefix.length()));
     }
 }
