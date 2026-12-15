@@ -14,5 +14,7 @@
  * limitations under the License.
  */
 module io.ltr8.uuid {
+    requires io.ltr8.unicode.units;
+
     exports io.ltr8.uuid;
 }

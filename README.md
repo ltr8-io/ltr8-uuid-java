@@ -22,7 +22,10 @@ generated (see [What is not covered](#what-is-not-covered)).
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.uuid`, exporting the package `io.ltr8.uuid`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
+  module `io.ltr8.unicode.units`), which counts a refused text's characters and quotes it, and none outside the ltr8
+  libraries. It is not yet released, so neither is this library: until it is, the build compiles it from its source
+  (see [Building](#building)).
 - Maven coordinates `io.ltr8:ltr8-uuid`. Nothing is released yet; `./gradlew publishToMavenLocal` installs
   `io.ltr8:ltr8-uuid:1.0.0-SNAPSHOT` in `~/.m2`:
 
@@ -252,11 +255,14 @@ caller's functions.
   36, the 37th character, of a longer one. Every character before the index is ASCII, so the index is the same whether
   a language counts UTF-16 units, code points or UTF-8 octets, and the reason and index are the same in every port of
   this library. The message is for reading and may change.
-- **A refusal's message can be logged whatever the text.** It quotes at most the first 40 code points, or
-  40 octets where octets are read, each as the character of its value. It shows each control, format, line or paragraph
-  separator and surrogate character, and `"` and `\`, as `\uXXXX`, or `\u{XXXXX}` beyond the Basic Multilingual Plane,
-  so the text cannot break or forge a line of a log. Every other character is quoted as it is, and letters of a script
-  written from right to left may still be shown in another order.
+- **A refusal's message can be logged whatever the text.** It quotes the text as every ltr8 library quotes text it
+  refused, by ltr8-unicode-units' quotation: in double quotes, its first 40 code points, and `...` where more follow.
+  It shows each control, line or paragraph separator, surrogate and invisible character, and `"` and `\`, as `\uXXXX`,
+  or `\u{XXXXX}` beyond the Basic Multilingual Plane, so the text cannot break or forge a line of a log. Every other
+  character is quoted as it is, and letters of a script written from right to left may still be shown in another
+  order. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of a sequence that is no UTF-8
+  (Unicode §3.9) as U+FFFD, and a length refused is counted in those characters. The message holds nothing more of
+  the text.
 - **Write with `UUID.toString()`**, or with `Uuids.writeText` into a buffer of your own, which give the RFC's form in
   lower case whatever case was read.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
@@ -381,11 +387,18 @@ caller can afford.
 ## Building
 
 ```
+scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it too
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-uuid:1.0.0-SNAPSHOT in ~/.m2
 ```
+
+ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
+[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
+names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
+and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
+stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

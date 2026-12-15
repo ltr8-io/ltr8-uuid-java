@@ -140,7 +140,7 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theModuleExportsTheOnePackage() throws Exception {
+    void theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone() throws Exception {
         Path root = Path.of(Uuids.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         ModuleDescriptor module;
         try (InputStream in = Files.newInputStream(root.resolve("module-info.class"))) {
@@ -151,6 +151,11 @@ class PublicSurfaceTest {
         // An export to modules it names compiles here, and in no module of a caller's.
         assertTrue(module.exports().stream().noneMatch(ModuleDescriptor.Exports::isQualified),
                 () -> module.exports().toString());
+        assertEquals(Set.of("java.base", "io.ltr8.unicode.units"),
+                module.requires().stream().map(ModuleDescriptor.Requires::name).collect(Collectors.toSet()));
+        // No type of ltr8-unicode-units is in this surface, so a caller is not handed the module.
+        assertTrue(module.requires().stream().noneMatch(r -> r.modifiers().contains(ModuleDescriptor.Requires.Modifier
+                .TRANSITIVE)));
     }
 
     @Test
