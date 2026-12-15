@@ -3,9 +3,8 @@
 A Java library, `io.ltr8.uuid`, for UUIDs, the Universally Unique Identifiers of RFC 9562. Its runtime
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
 It has one, ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`): a
-refused text's length in code points, and its quotation, are that library's, and this one holds no copy of them.
-Where the JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer itself; this
-library does not go round it.
+refused text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers that
+question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
 what it lacks: `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and nothing else, from a
@@ -214,24 +213,26 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   (`AllocationProbe.CALLER_DEPTH`), since its stack trace grows with the caller's and the runner's differs. A
   refusal's message is built by concatenation, not `String.format`, whose `Formatter` allocates otherwise on each
   JDK.
-- The reason and index of a refusal are the contract across ports; the message is not. A message holds nothing of
-  the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at most, of the range read and
-  nothing outside it; octets are quoted as the text UTF-8 decodes them to, not each as the character of its value
-  (`RefusedTextQuotingTest`, and `RefusalMessageTest`, whose cases hold each end of printable ASCII and the control
-  beside it). A length refused is counted in code points, of octets each maximal subpart of a sequence that is no
-  UTF-8 one, as ltr8-unicode-units counts them; the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for
-  the three octets of an encoded surrogate, `ED A0 80`
-  (`RefusedTextQuotingTest.theLengthCountsTheCharactersInCodePoints`).
+- The reason and index of a refusal are the contract across ports; the message is not. **A refusal holds nothing of
+  the text, and is safe to log**, as every port's does: no message, accessor or cause holds a character of the text
+  or a value made from it, the UUID a constraint refused among them, and it has no cause and no suppressed exception
+  (`RefusalHoldsNothingOfTheTextTest`, `RefusalMessageTest`). A length refused is counted in code points, of octets
+  each maximal subpart of a sequence that is no UTF-8 one, as ltr8-unicode-units counts them; the JDK's UTF-8 decoder
+  is not alike, since it writes one U+FFFD for the three octets of an encoded surrogate, `ED A0 80`
+  (`RefusalMessageTest.theLengthCountsTheCharactersInCodePoints`).
+- **Every method of `UuidRefusal` is required**, with no default that throws, so that a refusal written to answer
+  never throws; `UuidRefusal.of` takes one function for each (`PublicSurfaceTest`,
+  `CallerFunctionsTest.aRefusalMadeByOfNeverThrows`).
 - A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
   order, a conflict only between two lists that each hold something, since an empty one is reported as `EMPTY`; and
   `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
-- The caller's functions receive what the exception would carry, and the options are judged before the value
-  function is called, so a refused UUID is never built; what a refusal returns is the result and is not judged again
-  (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
-  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets, and
-  `aRefusalsReturnIsTheResultAndIsNotJudged`).
+- The caller's functions receive what the exception carries, and a constraint refusal the UUID's halves besides,
+  which no exception holds; the options are judged before the value function is called, so a refused UUID is never
+  built; what a refusal returns is the result and is not judged again (`CallerFunctionsTest`
+  `eachFunctionReceivesWhatTheExceptionCarries`, `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and
+  over octets, and `aRefusalsReturnIsTheResultAndIsNotJudged`).
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).

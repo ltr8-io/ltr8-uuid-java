@@ -23,8 +23,8 @@ generated (see [What is not covered](#what-is-not-covered)).
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.uuid`, exporting the package `io.ltr8.uuid`.
 - One runtime dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
-  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a refused text's characters and quotes
-  it, and none outside the ltr8 libraries.
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a refused text's characters, and
+  none outside the ltr8 libraries.
 - Maven coordinates `io.ltr8:ltr8-uuid`. Nothing is released yet; `./gradlew publishToMavenLocal` installs
   `io.ltr8:ltr8-uuid:1.0.0-SNAPSHOT` in `~/.m2`:
 
@@ -156,15 +156,9 @@ or to read many texts through one parser with the functions bound once:
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
-UuidRefusal<UUID> mine = new UuidRefusal<>() {
-    public UUID syntax(CharSequence text, int from, int to, UuidSyntaxException.Reason reason, int index) {
-        throw new BadRequest("not a UUID at " + index);
-    }
-    public UUID constraint(CharSequence text, int from, int to, UuidConstraintException.Constraint constraint,
-            long most, long least) {
-        throw new BadRequest("not a version 7 UUID");
-    }
-};
+UuidRefusal<UUID> mine = UuidRefusal.of(
+        (text, from, to, reason, index) -> { throw new BadRequest("not a UUID at " + index); },
+        (text, from, to, constraint, most, least) -> { throw new BadRequest("not a version 7 UUID"); });
 UUID id = timeOrdered.parse(text, UUID::new, mine);
 
 // An interned value: the nil UUID is the instance held, and nothing is allocated for it.
@@ -177,11 +171,13 @@ UUID read = reader.read(buffer, from, to);
 ```
 
 `UuidRefusal.throwing()` throws `UuidSyntaxException` and `UuidConstraintException` exactly as `parse` does, so a
-caller with a value function of its own keeps the library's exceptions. `constraint` throws the same unless it is
-overridden, so where the parser has no option set, and refuses no UUID, the refusal is a lambda of `syntax` alone:
+caller with a value function of its own keeps the library's exceptions. `syntax` and `constraint` are both
+required, and `UuidRefusal.of` takes one function for each:
 
 ```java
-UUID orNil = Uuids.parse(text, UUID::new, (refused, start, end, reason, index) -> Uuids.NIL);
+UuidRefusal<UUID> nil = UuidRefusal.of((text, from, to, reason, index) -> Uuids.NIL,
+        (text, from, to, constraint, most, least) -> Uuids.NIL);
+UUID orNil = Uuids.parse(text, UUID::new, nil);
 ```
 
 Over octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made
@@ -204,7 +200,7 @@ only for a refusal and only for the caller's own function.
 | Order by the octets                    | `Uuids.OCTET_ORDER`, a `Comparator<UUID>`                                                  |
 | The all-zero and all-one UUIDs         | `Uuids.NIL`, `Uuids.MAX`                                                                   |
 | Why and where text was refused         | `UuidSyntaxException.reason()`, a `UuidSyntaxException.Reason`; `index()`                  |
-| Which option refused a UUID            | `UuidConstraintException.constraint()`, a `UuidConstraintException.Constraint`; `uuid()`   |
+| Which option refused a UUID            | `UuidConstraintException.constraint()`, a `UuidConstraintException.Constraint`             |
 | Write the text as a `String`           | `UUID.toString()`, the JDK's                                                               |
 | The two 64-bit halves                  | `getMostSignificantBits()`, `getLeastSignificantBits()`, `new UUID(long, long)`, the JDK's |
 
@@ -256,14 +252,12 @@ constraint, keeps a default arm.
   36, the 37th character, of a longer one. Every character before the index is ASCII, so the index is the same whether
   a language counts UTF-16 units, code points or UTF-8 octets, and the reason and index are the same in every port of
   this library. The message is for reading and may change.
-- **A refusal's message can be logged whatever the text.** It quotes the text as every ltr8 library quotes text it
-  refused, by ltr8-unicode-units' quotation: in double quotes, its first 40 code points, and `...` where more follow.
-  It shows each control, line or paragraph separator, surrogate and invisible character, and `"` and `\`, as `\uXXXX`,
-  or `\u{XXXXX}` beyond the Basic Multilingual Plane, so the text cannot break or forge a line of a log. Every other
-  character is quoted as it is, and letters of a script written from right to left may still be shown in another
-  order. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of a sequence that is no UTF-8
-  (Unicode §3.9) as U+FFFD, and a length refused is counted in those characters. The message holds nothing more of
-  the text.
+- **A refusal holds nothing of the text, and is safe to log.** Its message states the reason, the index and the
+  text's length, and quotes nothing; no accessor answers the text or the UUID it names, and it has no cause. A length
+  refused is counted in code points, and of octets in the characters UTF-8 decodes them to, each maximal subpart of a
+  sequence that is no UTF-8 (Unicode §3.9) one. A caller that wants to show the text it refused quotes it itself, with
+  ltr8-unicode-units' `io.ltr8.unicode.units.Quote`, and one that wants the UUID an option refused gives a
+  `UuidRefusal`, whose `constraint` is handed its two halves.
 - **Write with `UUID.toString()`**, or with `Uuids.writeText` into a buffer of your own, which give the RFC's form in
   lower case whatever case was read.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
@@ -310,16 +304,16 @@ The text is read by index and never copied short of a refusal, so a whole text, 
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `Uuids.parse` | `UUID` (32) | 0 | 3,184 | |
+| `Uuids.parse` | `UUID` (32) | 0 | 2,880 | |
 | `Uuids.tryParse` | `Optional<UUID>` | 16: the `Optional` | | 0 |
 | `Uuids.isValid` | `boolean` | 0 | | 0 |
-| `UuidParser.ANY.parse` | `UUID` (32) | 0 | 3,184 | |
+| `UuidParser.ANY.parse` | `UUID` (32) | 0 | 2,880 | |
 | `UuidParser.ANY.tryParse` | `Optional<UUID>` | 16 | | 0 |
 | `UuidParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| `versions(4, 7)` parser, `.parse` | `UUID` (32) | 0 | 3,128, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
+| `versions(4, 7)` parser, `.parse` | `UUID` (32) | 0 | 2,792, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
 | the same parser, `.tryParse` | `Optional<UUID>` | 16 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
-| `Uuids.parse(byte[], from, to)`, `UuidParser.parse(byte[], from, to)` | `UUID` (32) | 0 | 3,200; by a constraint 3,144 | |
+| `Uuids.parse(byte[], from, to)`, `UuidParser.parse(byte[], from, to)` | `UUID` (32) | 0 | 2,896; by a constraint 2,808 | |
 | `tryParse(byte[], from, to)`, either | `Optional<UUID>` | 16 | | 0 |
 | `isValid(byte[], from, to)`, either | `boolean` | 0 | | 0 |
 
@@ -334,7 +328,7 @@ holds in a static field, and the functions capture nothing.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `UUID::new`, `UuidRefusal.throwing()` | the `UUID` (32), nothing beyond | 3,184; over octets 3,200 | 3,128; over octets 3,144 |
+| `UUID::new`, `UuidRefusal.throwing()` | the `UUID` (32), nothing beyond | 2,880; over octets 2,896 | 2,792; over octets 2,808 |
 | a value function returning a held `UUID`, a refusal returning a held sentinel | 0 | 0; over octets 16 | 0; over octets 16 |
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact

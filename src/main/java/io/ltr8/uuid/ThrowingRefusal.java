@@ -17,7 +17,6 @@ package io.ltr8.uuid;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
-import java.util.UUID;
 
 /**
  * {@link UuidRefusal#throwing()}: the one place the library's exceptions are built, so that their constructors stay
@@ -37,6 +36,6 @@ final class ThrowingRefusal implements UuidRefusal<Object> {
 
     @Override
     public Object constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
-        throw new UuidConstraintException(constraint, new UUID(most, least));
+        throw new UuidConstraintException(constraint);
     }
 }

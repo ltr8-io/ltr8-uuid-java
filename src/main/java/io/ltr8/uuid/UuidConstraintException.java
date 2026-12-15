@@ -15,14 +15,13 @@
  */
 package io.ltr8.uuid;
 
-import java.util.UUID;
-
 /**
  * Thrown by {@link UuidParser#parse}, and by {@link UuidRefusal#throwing()} in any parse given it, when the text is
  * a UUID and the parser's options refuse it: a different type from
  * {@link UuidSyntaxException} so that text not of the form and a UUID outside the options are told apart.
- * {@link #constraint()} names the option and {@link #uuid()} is the UUID refused; the message is for reading, and may
- * change.
+ * {@link #constraint()} names the option; the message is for reading, and may change. It holds nothing of the text,
+ * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link UuidRefusal}, whose
+ * {@link UuidRefusal#constraint} is handed its halves.
  */
 public final class UuidConstraintException extends IllegalArgumentException {
 
@@ -45,24 +44,17 @@ public final class UuidConstraintException extends IllegalArgumentException {
     }
 
     private final Constraint constraint;
-    private final UUID uuid;
 
-    UuidConstraintException(Constraint constraint, UUID uuid) {
-        super(uuid + switch (constraint) {
-            case VARIANTS -> " is of the variant " + Uuids.variant(uuid) + ", which is not admitted";
-            case VERSIONS -> Uuids.version(uuid).isPresent() ? " is version " + uuid.version() + ", which is not admitted"
-                    : " is of the variant " + Uuids.variant(uuid) + ", which has no version";
+    UuidConstraintException(Constraint constraint) {
+        super(switch (constraint) {
+            case VARIANTS -> "expected a UUID of a variant the parser admits";
+            case VERSIONS -> "expected a UUID of a version the parser admits";
         });
         this.constraint = constraint;
-        this.uuid = uuid;
     }
 
     /** The option that refused the UUID. */
     public Constraint constraint() {
         return constraint;
-    }
-
-    public UUID uuid() {
-        return uuid;
     }
 }
