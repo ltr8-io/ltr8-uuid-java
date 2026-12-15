@@ -302,7 +302,7 @@ Bytes allocated per call, for `919108f7-52d1-4320-9bac-f847db4148a8`, refused wi
 value** is what a successful call allocates and drops: its bytes less those of `new UUID(most, least)`. A
 `tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a `boolean`, the figure is
 everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of it the stack
-trace, which grows with the caller's stack: these were measured with the parse called from a frame 93 deep.
+trace, which grows with the caller's stack: these were measured with the parse called from a frame 103 deep.
 
 The text is read by index and never copied short of a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
@@ -342,10 +342,11 @@ on every run; compiled code only allocates less, because C2's escape analysis re
 `Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates,
 a thrown refusal's at the depth of stack stated.
 
-`UuidParseAllocationTest` holds these figures. All but a thrown refusal's are held exactly, on any JDK: zero where the
-figure is zero, and otherwise the bytes of the same objects built by the test, the `UUID`, the `Optional` around it
-or the view of the octets. A thrown refusal's figure is this JDK's own, and another JDK's stack trace is of another
-size, so the test holds it to a ceiling a quarter above the figure. `./gradlew parseAllocation` runs it, and `test`
+`UuidParseAllocationTest` holds these figures, each exactly: zero where the figure is zero, the bytes of the same
+objects built by the test where a call returns a value, the `UUID`, the `Optional` around it or the view of the
+octets, and the figure itself for a thrown refusal. A thrown refusal is measured from a stack made up to the same
+depth whatever runs the test, and `parseAllocation` sets the object layout the figures are of, which is every JDK's
+default from 21 to 26, so they come out the same on Java 21 to 27. `./gradlew parseAllocation` runs it, and `test`
 runs it.
 
 ## Speed

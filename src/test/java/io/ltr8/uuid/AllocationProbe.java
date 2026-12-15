@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import java.util.function.LongSupplier;
 
 /**
  * The bytes a call allocates on the calling thread, from HotSpot's per-thread counter, which counts every byte the
@@ -80,9 +81,18 @@ final class AllocationProbe {
     }
 
     /**
-     * The claims of one test, each measured, printed and asserted as it is made. Only a thrown refusal has a ceiling,
-     * the README's figure and a quarter again, since its stack trace is of the JDK's own layout.
+     * The frames below a thrown refusal's call: the test runner's own stack is under them, and differs with its
+     * version, so the frames are made up to this many and the stack trace is the same size on every runner.
      */
+    static final int CALLER_DEPTH = 100;
+
+    private static long fromDepth(int depth, LongSupplier measure) {
+        int below = stackDepth();
+        assertTrue(below < depth, "the runner's stack is " + below + " frames deep, past " + depth);
+        return below + 1 == depth ? measure.getAsLong() : fromDepth(depth, measure);
+    }
+
+    /** The claims of one test, each measured, printed and asserted as it is made, each exactly. */
     static final class Ledger {
 
         /** Prints the heading the rows that follow are read under. */
@@ -105,11 +115,11 @@ final class AllocationProbe {
         }
 
         /**
-         * A throwing form's refusal, at most {@code ceiling}: the exception, its message and its stack trace, the
-         * last growing with the caller's stack. The row reports the depth of the frame that calls the entry point,
-         * taken on the first call, which is not counted.
+         * A throwing form's refusal, {@code expected} bytes: the exception, its message and its stack trace, the
+         * last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep. The row
+         * reports the depth of the frame that calls the entry point, taken on the first call, which is not counted.
          */
-        void throwsAtMost(String entry, Class<? extends RuntimeException> refusal, Runnable call, long ceiling) {
+        void throwsExactly(String entry, Class<? extends RuntimeException> refusal, Runnable call, long expected) {
             assertThrows(refusal, call::run, entry);
             int[] callerDepth = new int[1];
             Runnable caught = () -> {
@@ -122,10 +132,10 @@ final class AllocationProbe {
                     sink = e;
                 }
             };
-            long total = bytesPerCall(caught);
+            long total = fromDepth(CALLER_DEPTH, () -> bytesPerCall(caught));
             System.out.printf("%-72s %6d %6s %6d%n", entry + " [caller " + callerDepth[0] + " frames deep]", total,
                     "-", total);
-            assertTrue(total <= ceiling, entry + " allocated " + total + " bytes, over the " + ceiling + " claimed");
+            assertEquals(expected, total, entry + ": bytes");
         }
 
         private long beyond(String entry, Runnable call, Runnable value) {

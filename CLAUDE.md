@@ -220,9 +220,13 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
   the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
-  each is held exactly, against the same objects built by the test. A thrown refusal is held only to a ceiling, a
-  quarter above the README's figure, since its stack trace is the JDK's own and grows with the caller's stack
-  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together).
+  each is held exactly, against the same objects built by the test, and a thrown refusal exactly to the README's
+  figure (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). The
+  figures are of one object layout, which `parseAllocation` sets, since JDK 27's default is compact object headers and
+  24 takes the flag only as experimental; and a thrown refusal's of a stack made up to a fixed depth
+  (`AllocationProbe.CALLER_DEPTH`), since its stack trace grows with the caller's and the runner's differs. A
+  refusal's message is built by concatenation, not `String.format`, whose `Formatter` allocates otherwise on each
+  JDK.
 - The reason and index of a refusal are the contract across ports; the message is not. A message holds nothing of
   the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at most, of the range read and
   nothing outside it; octets are quoted as the text UTF-8 decodes them to, not each as the character of its value
