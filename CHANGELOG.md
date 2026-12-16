@@ -5,58 +5,34 @@ this port's own.
 
 ## Unreleased
 
-**What changes** (ltr8-io/ltr8-io-standards#77):
+The first release. It reads, writes and inspects the UUIDs of RFC 9562, and makes none. The value is
+`java.util.UUID`, and `Uuids` holds static functions over it
+([ltr8-io/ltr8-uuid#2](https://github.com/ltr8-io/ltr8-uuid/issues/2)):
 
-- **No refusal declares a `serialVersionUID`.** Refusals are not meant to be serialized; no serialized form is kept
-  between versions.
+- `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and no other form, from a `CharSequence`, whole
+  or over a range, or from a range of a `byte[]`. A text not of the form is refused with a `UuidSyntaxException`,
+  whose `reason`, `LENGTH`, `SEPARATOR` or `DIGIT`, and `index` are the same in every port of the project.
+- `writeText` writes the text from the two halves into a `byte[]` or a `StringBuilder`; `toBytes` and `ofBytes`
+  convert the 16 octets; `OCTET_ORDER` orders by them; `NIL` and `MAX` are the two UUIDs the RFC sets aside.
+- `variant` answers a `UuidVariant`; `version` answers the version in the variant `IETF` alone; and
+  `timestampField`, `unixMillis` and `timestampInstant` answer the time of versions 1, 6 and 7.
+- `Uuids.parser()` builds a `UuidParser` that admits only the variants and versions it is given, and refuses the rest
+  with a `UuidConstraintException` naming the option. Its builder's `validate` reports every violation of its options
+  to a `UuidOptionRefusal`. The parser is generic in what a parse returns: `reading(value, refusal)` binds a
+  `UuidValue` and a `UuidRefusal`, which decide what a parse builds and what a refusal answers. Both of a
+  `UuidRefusal`'s methods are required, and `UuidRefusal.of` takes one function for each
+  ([ltr8-io/ltr8-uuid#41](https://github.com/ltr8-io/ltr8-uuid/issues/41)).
+- Every refusal of a parse is a `UuidParserException`, a sealed `IllegalArgumentException` that permits
+  `UuidSyntaxException` and `UuidConstraintException` alone, so a switch over it needs no `default`. A later kind of
+  refusal is a change a caller sees: it breaks such a switch
+  ([ltr8-io/ltr8-uuid#45](https://github.com/ltr8-io/ltr8-uuid/issues/45)).
+- A refusal holds nothing of the input, and is safe to log: its message states the reason, the index and, for
+  `LENGTH`, the text's length in code points, and no refusal has a cause. A caller that shows its text quotes it
+  itself, with ltr8-unicode-units' `io.ltr8.unicode.units.Quote`
+  ([ltr8-io/ltr8-uuid#35](https://github.com/ltr8-io/ltr8-uuid/issues/35)).
+- Refusals are not meant to be serialized, and no serialized form is kept between versions
+  (ltr8-io/ltr8-io-standards#77).
 
-**What is added** (ltr8-io/ltr8-uuid#45):
-
-- **`UuidParserException`, a sealed base of every refusal of a parse.** It extends `IllegalArgumentException` and
-  permits `UuidSyntaxException` and `UuidConstraintException`, which now extend it, so a caller catches one type and
-  switches over it with no `default`. Their names, accessors and messages are as they were, and a catch of
-  `IllegalArgumentException` still catches both. A new kind of refusal is a change a caller sees: it breaks such a
-  switch.
-
-**What breaks** (ltr8-io/ltr8-uuid#41):
-
-- **A parser's builder binds its value function and refusal; the reader and the per-call overloads go.**
-  `UuidParser` and its `Builder` are generic in what a parse returns, and `Builder.reading(value, refusal)` gives a
-  builder of the same options whose parser answers through those two. `parse`, of text, a range and octets, answers
-  through the pair bound; `tryParse` makes its value with the value function and answers a refusal empty, never
-  calling the refusal; `isValid` and `violation` call neither. Removed: `UuidReader`, `UuidParser.reader`, and every
-  `parse` that took a `UuidValue` and a `UuidRefusal`, on `UuidParser` and on `Uuids`. `Uuids.parser()` is a
-  `UuidParser.Builder<UUID>`, and `UuidParser.ANY` a `UuidParser<UUID>`; `Uuids.parse`, `tryParse` and `isValid` are
-  as they were.
-
-  ```java
-  // Before
-  UuidParser parser = Uuids.parser().versions(7).build();
-  UUID id = parser.parse(text, UUID::new, refusal);
-  UuidReader<UUID> reader = parser.reader(UUID::new, refusal);
-  UUID read = reader.read(octets, from, to);
-  String named = Uuids.parse(text, value, stringRefusal);
-
-  // After
-  UuidParser<UUID> parser = Uuids.parser().versions(7).reading(UUID::new, refusal).build();
-  UUID id = parser.parse(text);
-  UUID read = parser.parse(octets, from, to);
-  String named = Uuids.parser().reading(value, stringRefusal).build().parse(text);
-  ```
-
-**What breaks** (ltr8-io/ltr8-uuid#35):
-
-- **A refusal holds nothing of the text, and is safe to log.** A `UuidSyntaxException`'s message no longer quotes
-  the text: it states the reason, the index and the text's length. A `UuidConstraintException` holds nothing of the
-  UUID it refused. Removed: `UuidConstraintException.uuid()`, and the UUID from its message. A caller that wants the
-  text quotes it itself, with ltr8-unicode-units' `io.ltr8.unicode.units.Quote`; one that wants the UUID an option
-  refused gives a `UuidRefusal`, whose `constraint` is handed its two halves.
-- **Every method of a refusal is required.** `UuidRefusal.constraint` has no default, and `UuidRefusal` is no
-  longer a functional interface, since a lambda of `syntax` alone threw `UuidConstraintException` for a UUID a
-  parser's options refuse. Compile again, and where a lambda was given as a `UuidRefusal`, give
-  `UuidRefusal.of(syntax, constraint)`, which takes one function for each; a class that implements `UuidRefusal`
-  implements `constraint`. `UuidRefusal.of`, `UuidRefusal.SyntaxFunction` and `UuidRefusal.ConstraintFunction` are
-  added.
-
-The first release. It reads and writes the UUIDs of RFC 9562. It depends on ltr8-unicode-units 1.0.0, by which it
-counts a refused text's characters, those of octets that are no UTF-8 one a maximal subpart.
+It needs Java 21, and depends on ltr8-unicode-units 1.0.0, by which it counts a refused text's characters, those of
+octets that are no UTF-8 one a maximal subpart
+([ltr8-io/ltr8-uuid#32](https://github.com/ltr8-io/ltr8-uuid/issues/32)).

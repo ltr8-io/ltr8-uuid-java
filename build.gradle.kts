@@ -94,7 +94,7 @@ publishing {
                 description.set(
                     "An implementation of UUIDs, the Universally Unique Identifiers of RFC 9562"
                 )
-                url.set("https://github.com/ltr8-io/ltr8-uuid-java")
+                url.set("https://ltr8.io/uuid/java/")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
