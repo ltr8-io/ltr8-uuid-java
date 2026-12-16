@@ -56,10 +56,11 @@ class ConfigurableParserTest {
 
     private static final List<String> UUIDS = List.of(NIL, MAX, V1, V4, V6, V7, NCS, MICROSOFT, RESERVED, V15);
 
-    private static final UuidParser IETF = Uuids.parser().variants(UuidVariant.IETF).build();
-    private static final UuidParser TIME_BASED = Uuids.parser().versions(1, 6, 7).build();
-    private static final UuidParser V7_ONLY = Uuids.parser().versions(7).build();
-    private static final UuidParser MICROSOFT_ONLY = Uuids.parser().variants(UuidVariant.MICROSOFT_COMPATIBLE).build();
+    private static final UuidParser<UUID> IETF = Uuids.parser().variants(UuidVariant.IETF).build();
+    private static final UuidParser<UUID> TIME_BASED = Uuids.parser().versions(1, 6, 7).build();
+    private static final UuidParser<UUID> V7_ONLY = Uuids.parser().versions(7).build();
+    private static final UuidParser<UUID> MICROSOFT_ONLY =
+            Uuids.parser().variants(UuidVariant.MICROSOFT_COMPATIBLE).build();
 
     /** What a developer writes, and the verdict on each UUID: null where it is admitted. */
     static Stream<Arguments> verdicts() {
@@ -80,7 +81,7 @@ class ConfigurableParserTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("verdicts")
-    void eachParserAdmitsAndRefusesAsWritten(String written, UuidParser parser, Constraint[] verdicts) {
+    void eachParserAdmitsAndRefusesAsWritten(String written, UuidParser<UUID> parser, Constraint[] verdicts) {
         List<String> expected = new ArrayList<>();
         List<String> actual = new ArrayList<>();
         for (int i = 0; i < UUIDS.size(); i++) {
@@ -93,7 +94,7 @@ class ConfigurableParserTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("verdicts")
-    void violationJudgesAValueAsParseJudgesItsText(String written, UuidParser parser, Constraint[] verdicts) {
+    void violationJudgesAValueAsParseJudgesItsText(String written, UuidParser<UUID> parser, Constraint[] verdicts) {
         for (int i = 0; i < UUIDS.size(); i++) {
             assertEquals(Optional.ofNullable(verdicts[i]), parser.violation(Uuids.parse(UUIDS.get(i))), UUIDS.get(i));
         }
@@ -101,7 +102,7 @@ class ConfigurableParserTest {
 
     @Test
     void theVariantIsJudgedBeforeTheVersion() {
-        UuidParser parser = Uuids.parser().variants(UuidVariant.IETF, UuidVariant.NCS_COMPATIBLE).versions(7).build();
+        UuidParser<UUID> parser = Uuids.parser().variants(UuidVariant.IETF, UuidVariant.NCS_COMPATIBLE).versions(7).build();
         assertEquals(Optional.of(Constraint.VARIANTS), parser.violation(Uuids.parse(MICROSOFT)));
         assertEquals(Optional.of(Constraint.VERSIONS), parser.violation(Uuids.parse(NCS)), "variants admits it");
         assertEquals(Optional.of(Constraint.VERSIONS), parser.violation(Uuids.parse(V4)));
@@ -110,7 +111,7 @@ class ConfigurableParserTest {
 
     @Test
     void versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet() {
-        UuidParser withVariants = Uuids.parser().variants(UuidVariant.values()).versions(4).build();
+        UuidParser<UUID> withVariants = Uuids.parser().variants(UuidVariant.values()).versions(4).build();
         for (String text : List.of(NIL, MAX, NCS, MICROSOFT, RESERVED)) {
             assertEquals(Optional.of(Constraint.VERSIONS), V7_ONLY.violation(Uuids.parse(text)), text);
             assertEquals(Optional.of(Constraint.VERSIONS), withVariants.violation(Uuids.parse(text)), text);
@@ -131,7 +132,7 @@ class ConfigurableParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecond() {
-        UuidParser parser = Uuids.parser().versions(4).versions(7).variants(UuidVariant.NCS_COMPATIBLE)
+        UuidParser<UUID> parser = Uuids.parser().versions(4).versions(7).variants(UuidVariant.NCS_COMPATIBLE)
                 .variants(UuidVariant.IETF).build();
         assertEquals(List.of(7), parser.versions());
         assertEquals(List.of(UuidVariant.IETF), parser.variants());
@@ -151,9 +152,9 @@ class ConfigurableParserTest {
     @Test
     void theOptionsAreCopiedWhenGiven() {
         List<Integer> versions = new ArrayList<>(List.of(4));
-        UuidParser.Builder builder = Uuids.parser().versions(versions);
+        UuidParser.Builder<UUID> builder = Uuids.parser().versions(versions);
         versions.add(7);
-        UuidParser parser = builder.build();
+        UuidParser<UUID> parser = builder.build();
         assertEquals(List.of(4), parser.versions());
         assertFalse(parser.isValid(V7));
 
@@ -241,7 +242,7 @@ class ConfigurableParserTest {
 
     @ParameterizedTest
     @MethodSource("textsAndParsers")
-    void theFormsThatDoNotThrowAgreeWithParse(String text, UuidParser parser) {
+    void theFormsThatDoNotThrowAgreeWithParse(String text, UuidParser<UUID> parser) {
         Optional<UUID> parsed = parsed(parser, text, 0, text.length());
         String buffer = "{" + text + "}";
         int to = text.length() + 1;
@@ -275,7 +276,7 @@ class ConfigurableParserTest {
     }
 
     /** What the throwing form answers, as the non-throwing forms would: empty for either refusal. */
-    private static Optional<UUID> parsed(UuidParser parser, CharSequence text, int from, int to) {
+    private static Optional<UUID> parsed(UuidParser<UUID> parser, CharSequence text, int from, int to) {
         try {
             return Optional.of(parser == null ? Uuids.parse(text, from, to) : parser.parse(text, from, to));
         } catch (UuidSyntaxException | UuidConstraintException e) {
@@ -283,7 +284,7 @@ class ConfigurableParserTest {
         }
     }
 
-    private static Constraint verdict(UuidParser parser, String text) {
+    private static Constraint verdict(UuidParser<UUID> parser, String text) {
         try {
             assertEquals(Uuids.parse(text), parser.parse(text));
             return null;

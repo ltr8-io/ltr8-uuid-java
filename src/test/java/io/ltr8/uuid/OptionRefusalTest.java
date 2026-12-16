@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -85,8 +86,8 @@ class OptionRefusalTest {
     }
 
     /** Each option set where it is not null, so that an unset option and an empty one are told apart. */
-    private static UuidParser.Builder builder(List<UuidVariant> variants, long[] versions) {
-        UuidParser.Builder builder = Uuids.parser();
+    private static UuidParser.Builder<UUID> builder(List<UuidVariant> variants, long[] versions) {
+        UuidParser.Builder<UUID> builder = Uuids.parser();
         if (variants != null) {
             builder.variants(variants);
         }
@@ -107,7 +108,7 @@ class OptionRefusalTest {
     @MethodSource("optionSets")
     void buildRefusesExactlyWhereValidateReportsWithTheFirst(String name, List<UuidVariant> variants, long[] versions,
             List<Refused> expected) {
-        UuidParser.Builder builder = builder(variants, versions);
+        UuidParser.Builder<UUID> builder = builder(variants, versions);
         if (expected.isEmpty()) {
             builder.build();
             return;

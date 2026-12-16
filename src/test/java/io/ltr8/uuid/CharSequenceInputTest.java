@@ -115,7 +115,7 @@ class CharSequenceInputTest {
         assertEquals(admitted, Uuids.isValid(alone));
         assertEquals(admitted, Uuids.tryParse(ranged, from, to).isPresent());
         assertEquals(admitted, Uuids.isValid(ranged, from, to));
-        UuidParser ietf = Uuids.parser().variants(UuidVariant.IETF).build();
+        UuidParser<UUID> ietf = Uuids.parser().variants(UuidVariant.IETF).build();
         boolean ietfAdmits = admitted && Uuids.variant((UUID) whole.value) == UuidVariant.IETF;
         assertEquals(ietfAdmits, ietf.tryParse(alone).isPresent());
         assertEquals(ietfAdmits, ietf.isValid(alone));
@@ -133,37 +133,34 @@ class CharSequenceInputTest {
     }
 
     /**
-     * The forms that take a caller's functions read by index within the range and copy nothing, whatever the
-     * outcome, and hand each function the caller's own sequence and range.
+     * A parser built with the caller's functions reads by index within the range and copies nothing, whatever the
+     * outcome, and hands each function the caller's own sequence and range.
      */
     @ParameterizedTest
     @MethodSource("textsAndPadding")
-    void theFunctionFormsReadInPlaceAndPassTheCallersSequenceAndRange(String text, String before, String after) {
+    void theBoundFunctionsReadInPlaceAndAreHandedTheCallersSequenceAndRange(String text, String before, String after) {
         Outcome whole = outcome(() -> Uuids.parse(text));
         String buffer = before + text + after;
         int from = before.length();
         int to = from + text.length();
-        UuidParser ietf = Uuids.parser().variants(UuidVariant.IETF).build();
-        for (UuidParser parser : List.of(UuidParser.ANY, ietf)) {
+        UuidParser<UUID> ietf = Uuids.parser().variants(UuidVariant.IETF).build();
+        for (UuidParser.Builder<UUID> options : List.of(Uuids.parser(), Uuids.parser().variants(UuidVariant.IETF))) {
             Guarded alone = new Guarded(text, 0, text.length(), false);
             Guarded ranged = new Guarded(buffer, from, to, false);
-            String expected = verdict(parser, text);
-            assertEquals(expected, parser.parse(alone, new Checking(alone, 0, text.length()),
-                    new Checking(alone, 0, text.length())));
-            assertEquals(expected, parser.parse(ranged, from, to, new Checking(ranged, from, to),
-                    new Checking(ranged, from, to)));
-            Checking bound = new Checking(ranged, from, to);
-            assertEquals(expected, parser.reader(bound, bound).read(ranged, from, to));
-            if (parser == UuidParser.ANY) {
-                assertEquals(expected, Uuids.parse(ranged, from, to, new Checking(ranged, from, to),
-                        new Checking(ranged, from, to)));
+            boolean any = options.build().variants().isEmpty();
+            String expected = verdict(any ? UuidParser.ANY : ietf, text);
+            Checking wholly = new Checking(alone, 0, text.length());
+            assertEquals(expected, options.reading(wholly, wholly).build().parse(alone));
+            Checking inRange = new Checking(ranged, from, to);
+            assertEquals(expected, options.reading(inRange, inRange).build().parse(ranged, from, to));
+            if (any) {
                 assertEquals(whole.reason == null ? "value" : "syntax " + whole.reason, expected);
             }
         }
     }
 
     /** What {@link Checking} answers for {@code text}, from the throwing form. */
-    private static String verdict(UuidParser parser, String text) {
+    private static String verdict(UuidParser<UUID> parser, String text) {
         try {
             parser.parse(text);
             return "value";

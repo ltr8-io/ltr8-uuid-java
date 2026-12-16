@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Test;
  */
 class ExactFormOracleTest {
 
-    private static final UuidParser V4_OR_V7 = Uuids.parser().versions(4, 7).build();
-    private static final List<UuidParser> PARSERS = List.of(UuidParser.ANY, V4_OR_V7);
+    private static final UuidParser<UUID> V4_OR_V7 = Uuids.parser().versions(4, 7).build();
+    private static final List<UuidParser<UUID>> PARSERS = List.of(UuidParser.ANY, V4_OR_V7);
 
     /** Characters other than ASCII, some with a hexadecimal digit or a hyphen in their low seven or eight bits. */
     private static final String OTHERS = "\u00b0\u00c1\u00e1\u00ad\u0130\u0141\u0161\u012d\u2010\u2011\uff10\uff41"
@@ -126,14 +126,14 @@ class ExactFormOracleTest {
 
     /** Holds every form of both parsers to the scan for {@code text} in every padding and kind of input. */
     private static void agree(String text) {
-        for (UuidParser parser : PARSERS) {
+        for (UuidParser<UUID> parser : PARSERS) {
             for (List<String> padding : PADDING) {
                 agree(parser, text, padding.get(0), padding.get(1));
             }
         }
     }
 
-    private static void agree(UuidParser parser, String text, String before, String after) {
+    private static void agree(UuidParser<UUID> parser, String text, String before, String after) {
         String buffer = before + text + after;
         int from = before.length();
         int to = from + text.length();
@@ -163,7 +163,7 @@ class ExactFormOracleTest {
      * The octets of the text in {@code charset}: UTF-8 for text as it is held, Latin-1 for every octet alone, those
      * from 0x80 among them, which UTF-8 puts only after another.
      */
-    private static void agreeOnOctets(UuidParser parser, String expected, String before, String text, String after,
+    private static void agreeOnOctets(UuidParser<UUID> parser, String expected, String before, String text, String after,
             Charset charset, boolean throwing, Supplier<String> where) {
         byte[] octets = (before + text + after).getBytes(charset);
         int from = before.length();

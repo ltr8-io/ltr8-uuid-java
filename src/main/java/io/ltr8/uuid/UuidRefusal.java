@@ -20,14 +20,17 @@ import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.util.Objects;
 
 /**
- * Answers a parse's refusal, given as arguments and not as an exception: what a parse calls in place of throwing, so
- * that the caller decides what a refusal is. Each method returns the parse's result or throws: the caller's own
- * exception, the value the parse would have made, or a replacement. What it returns is not judged again.
+ * Answers a parse's refusal, given as arguments and not as an exception: bound to a parser by
+ * {@link UuidParser.Builder#reading}, and called by its {@code parse} in place of throwing, so that the caller decides
+ * what a refusal is. {@code tryParse} and {@code isValid} never call it. Each method returns the parse's result or
+ * throws: the caller's own exception, the value the parse would have made, or a replacement. What it returns is not
+ * judged again.
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
- * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
- * call. {@link #syntax} and {@link #constraint} are both required: {@link #of} makes a refusal of one function for
- * each. {@link #throwing()} is the refusal {@code parse} uses.
+ * serves every call and nothing is allocated for a refusal it handles; over octets, a view of the array whose every
+ * character is the octet of its value. The sequence must not be retained past the call. {@link #syntax} and
+ * {@link #constraint} are both required: {@link #of} makes a refusal of one function for each. {@link #throwing()} is
+ * the default.
  *
  * @param <T> the value the parse returns
  */
@@ -96,9 +99,10 @@ public interface UuidRefusal<T> {
     }
 
     /**
-     * The refusal {@link UuidParser#parse(CharSequence)} uses: it throws a {@link UuidSyntaxException} for text not of
-     * the form and a {@link UuidConstraintException} for a UUID the options refuse, each with the reason, index,
-     * constraint, UUID and message {@code parse} gives, and returns nothing, so it serves a parse of any value.
+     * The refusal of a parser built without {@link UuidParser.Builder#reading}: it throws a
+     * {@link UuidSyntaxException} for text not of the form and a {@link UuidConstraintException} for a UUID the options
+     * refuse, each with its reason and index, or its constraint, and returns nothing, so it serves a parse of any
+     * value.
      */
     @SuppressWarnings("unchecked")
     static <T> UuidRefusal<T> throwing() {

@@ -30,8 +30,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Reads a UUID as {@link Uuids#parse} does and judges it against the options: from {@link Uuids#parser()}.
- * Immutable, and safe to share between threads.
+ * Reads a UUID as {@link Uuids#parse} does, judges it against the options, and answers with the value function and the
+ * refusal it was built with: from {@link Uuids#parser()}. Immutable, and safe to share between threads where those two
+ * functions are.
  *
  * <p>A UUID is judged in the order {@link Constraint} declares: its variant must be one of {@code variants} where
  * that list is set, and, where {@code versions} is set, of the {@link UuidVariant#IETF} variant, the only one in which
@@ -39,20 +40,24 @@ import java.util.UUID;
  * constraint refuses a UUID of any other variant whether or not {@code variants} is set, {@link Uuids#NIL} and
  * {@link Uuids#MAX} among them.
  *
- * <p>The caller decides what a parse builds: {@link #parse(CharSequence, UuidValue, UuidRefusal)} takes the function
- * that makes the value and the one that answers a refusal, and {@link #reader} binds the two once.
- * {@link #parse(CharSequence)} is that form with {@code UUID::new} and {@link UuidRefusal#throwing()}.
- * {@code tryParse}, {@code isValid} and {@link #violation} consult no caller's function: they state what the options
- * admit.
+ * <p>The caller decides what a parse builds, once, on the builder: {@link Builder#reading} takes the
+ * {@link UuidValue} that makes the value and the {@link UuidRefusal} that answers a refusal, and a parser built
+ * without it makes a {@link UUID} and throws. {@code parse} answers through the two; {@code tryParse} makes its value
+ * with the value function and answers a refusal itself; {@code isValid} and {@link #violation} call neither: they
+ * state what the options admit.
  *
  * <p>Text is read as {@link Uuids} reads it: by index, copied only by {@link UuidRefusal#throwing()} for its message,
- * and taken whole or as a range {@code [from, to)}, or a range of octets in a {@code byte[]}. It must not change
- * during a call, and nothing retains it after the call returns.
+ * and taken whole or as a range {@code [from, to)}, or a range of octets in a {@code byte[]}. The same refusal serves
+ * both: over octets it is handed them as a {@link CharSequence} whose every character is the octet of its value, so
+ * that a range and an index into it are a range and an index into the array. The text must not change during a call,
+ * and nothing retains it after the call returns.
+ *
+ * @param <T> the value a parse returns
  */
-public final class UuidParser {
+public final class UuidParser<T> {
 
-    /** The parser of every UUID: no option set. */
-    public static final UuidParser ANY = Uuids.parser().build();
+    /** The parser of every UUID: no option set, and the value and refusal {@link Uuids#parse} has. */
+    public static final UuidParser<UUID> ANY = Uuids.parser().build();
 
     private static final int VERSIONS = 16;
     private static final int LENGTH = 36;
@@ -67,25 +72,32 @@ public final class UuidParser {
         }
     }
 
-    private static final UuidValue<UUID> NEW_UUID = UUID::new;
-    private static final UuidValue<Optional<UUID>> PRESENT = (most, least) -> Optional.of(new UUID(most, least));
-    private static final UuidRefusal<Optional<UUID>> EMPTY = new Answer<>(Optional.empty());
     private static final UuidValue<Boolean> ADMITTED = (most, least) -> Boolean.TRUE;
     private static final UuidRefusal<Boolean> REFUSED = new Answer<>(Boolean.FALSE);
+    @SuppressWarnings("rawtypes")
+    private static final UuidRefusal EMPTY = new Answer<>(Optional.empty());
 
     private final List<UuidVariant> variants;
     private final List<Integer> versions;
     /** The admitted variants as bits by ordinal, and the admitted versions as bits by value; 0 admits every one. */
     private final int variantBits;
     private final int versionBits;
+    private final UuidValue<T> value;
+    private final UuidRefusal<T> refusal;
+    /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
+    private final UuidValue<Optional<T>> present;
 
     /** From a builder {@link Builder#validate} has found nothing wrong with, so every version fits an {@code int}. */
-    private UuidParser(Builder builder) {
+    private UuidParser(Builder<T> builder) {
         this.variants = builder.variants == null ? List.of() : builder.variants;
         this.versions = builder.versions == null ? List.of()
                 : builder.versions.stream().map(Math::toIntExact).toList();
         this.versionBits = bits(versions.stream().mapToInt(Integer::intValue).toArray());
         this.variantBits = bits(variants.stream().mapToInt(UuidVariant::ordinal).toArray());
+        UuidValue<T> value = builder.value;
+        this.value = value;
+        this.refusal = builder.refusal;
+        this.present = (most, least) -> Optional.ofNullable(value.of(most, least));
     }
 
     private static int bits(int[] values) {
@@ -97,118 +109,97 @@ public final class UuidParser {
     }
 
     /**
-     * The UUID {@code text} names, if the options admit it.
+     * What the value function makes of the UUID {@code text} names, if the options admit it, and otherwise what the
+     * refusal answers. The options are judged before the value function is called, so a refused UUID is never made,
+     * and whatever either function returns or throws, null included, is the parse's. With the builder's defaults it is
+     * the UUID, and a refusal throws.
      *
-     * @throws UuidSyntaxException if the text is not a UUID's 36-character form
-     * @throws UuidConstraintException if it is one and an option refuses it
+     * @throws UuidSyntaxException with the default refusal, if the text is not a UUID's 36-character form
+     * @throws UuidConstraintException with the default refusal, if it is one and an option refuses it
      * @throws NullPointerException if {@code text} is null
      */
-    public UUID parse(CharSequence text) {
+    public T parse(CharSequence text) {
         return parse(text, 0, Objects.requireNonNull(text, "text").length());
     }
 
     /**
-     * The UUID {@code text} names over {@code [from, to)}, if the options admit it.
+     * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}. A refusal's index is into
+     * {@code text}, not into the range.
      *
-     * @throws UuidSyntaxException if the text is not a UUID's 36-character form
-     * @throws UuidConstraintException if it is one and an option refuses it
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
-    public UUID parse(CharSequence text, int from, int to) {
-        return read(text, from, to, NEW_UUID, UuidRefusal.throwing());
-    }
-
-    /**
-     * What {@code value} makes of the UUID {@code text} names, if the options admit it, and otherwise what
-     * {@code refusal} answers: {@link #parse(CharSequence)} with the caller deciding what is built. The options are
-     * judged before {@code value} is called, so a refused UUID is never made, and whatever either function returns
-     * or throws is the parse's.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, UuidValue<T> value, UuidRefusal<T> refusal) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length(), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, UuidValue, UuidRefusal)} of the text {@code text} holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
-        Objects.requireNonNull(text, "text");
-        Objects.requireNonNull(value, "value");
-        Objects.requireNonNull(refusal, "refusal");
+    public T parse(CharSequence text, int from, int to) {
         return read(text, from, to, value, refusal);
     }
 
     /**
-     * This parser with {@code value} and {@code refusal} bound to it, for a caller that reads many texts with the
-     * same two functions.
+     * What the value function makes of the UUID {@code text} names, or empty where it is not one or an option refuses
+     * it. The parser's refusal is never called: a refusal is answered empty. A value function that returns null is
+     * answered empty too.
      *
-     * @throws NullPointerException if an argument is null
+     * @throws NullPointerException if {@code text} is null
      */
-    public <T> UuidReader<T> reader(UuidValue<T> value, UuidRefusal<T> refusal) {
-        return new UuidReader<>(this, value, refusal);
-    }
-
-    /** The UUID {@code text} names, or empty where it is not one or an option refuses it. */
-    public Optional<UUID> tryParse(CharSequence text) {
+    public Optional<T> tryParse(CharSequence text) {
         return tryParse(text, 0, Objects.requireNonNull(text, "text").length());
     }
 
-    /** The UUID {@code text} names over {@code [from, to)}, or empty where it is not one or is refused. */
-    public Optional<UUID> tryParse(CharSequence text, int from, int to) {
-        return read(text, from, to, PRESENT, EMPTY);
+    /**
+     * {@link #tryParse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    @SuppressWarnings("unchecked")
+    public Optional<T> tryParse(CharSequence text, int from, int to) {
+        return read(text, from, to, present, (UuidRefusal<Optional<T>>) EMPTY);
     }
 
-    /** Whether {@link #parse(CharSequence)} would return a UUID. */
+    /** Whether {@code text} is a UUID the options admit; neither the value function nor the refusal is called. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Objects.requireNonNull(text, "text").length());
     }
 
-    /** Whether {@link #parse(CharSequence, int, int)} would return a UUID. */
+    /**
+     * {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     */
     public boolean isValid(CharSequence text, int from, int to) {
         return read(text, from, to, ADMITTED, REFUSED);
     }
 
     /**
-     * The UUID the octets of {@code text} over {@code [from, to)} name, as ASCII or UTF-8, if the options admit it:
-     * {@link #parse(CharSequence, int, int)} of the text they hold, read in place. A refusal's index counts octets
-     * into {@code text}; every octet before it is an ASCII character, so it counts characters too.
+     * {@link #parse(CharSequence)} of the octets of {@code text} over {@code [from, to)}, as ASCII or UTF-8, read in
+     * place. A refusal's index counts octets into {@code text}; every octet before it is an ASCII character, so it
+     * counts characters too. The refusal is handed the octets as a {@link CharSequence} whose every character is the
+     * octet of its value.
      *
-     * @throws UuidSyntaxException if the text is not a UUID's 36-character form
-     * @throws UuidConstraintException if it is one and an option refuses it
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
-    public UUID parse(byte[] text, int from, int to) {
-        return read(text, from, to, NEW_UUID, UuidRefusal.throwing());
-    }
-
-    /**
-     * {@link #parse(CharSequence, int, int, UuidValue, UuidRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, read as {@link #parse(byte[], int, int)} reads them. A refusal function is handed the octets
-     * as a {@link CharSequence} whose every character is the octet of its value.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(byte[] text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
-        Objects.requireNonNull(text, "text");
-        Objects.requireNonNull(value, "value");
-        Objects.requireNonNull(refusal, "refusal");
+    public T parse(byte[] text, int from, int to) {
         return read(text, from, to, value, refusal);
     }
 
-    /** The UUID the octets over {@code [from, to)} name, or empty where they are not one or it is refused. */
-    public Optional<UUID> tryParse(byte[] text, int from, int to) {
-        return read(text, from, to, PRESENT, EMPTY);
+    /**
+     * {@link #tryParse(CharSequence)} of the octets over {@code [from, to)}, read as {@link #parse(byte[], int, int)}
+     * reads them.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    @SuppressWarnings("unchecked")
+    public Optional<T> tryParse(byte[] text, int from, int to) {
+        return read(text, from, to, present, (UuidRefusal<Optional<T>>) EMPTY);
     }
 
-    /** Whether {@link #parse(byte[], int, int)} would return a UUID. */
+    /**
+     * {@link #isValid(CharSequence)} of the octets over {@code [from, to)}, read as {@link #parse(byte[], int, int)}
+     * reads them.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     */
     public boolean isValid(byte[] text, int from, int to) {
         return read(text, from, to, ADMITTED, REFUSED);
     }
@@ -230,14 +221,14 @@ public final class UuidParser {
     }
 
     /**
-     * The read behind every form. {@code tryParse} and {@code isValid} pass functions of the library's own that build
-     * no refusal, so that they catch nothing.
+     * The read behind every form, which differ only in the pair they pass. {@code tryParse} and {@code isValid} pass
+     * refusals of the library's own that build nothing, so that they catch nothing.
      *
      * <p>The exact form is read first, and only admits: anything it does not take goes to {@link #scan}, which alone
      * says why, so a refusal's reason and index are the scan's. A refusal of the library's own answers the same
      * whatever the reason, so the text is not scanned for one.
      */
-    <T> T read(CharSequence text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
+    <R> R read(CharSequence text, int from, int to, UuidValue<R> value, UuidRefusal<R> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         if (to - from == LENGTH && charAt(text, from + 8) == '-' && charAt(text, from + 13) == '-'
                 && charAt(text, from + 18) == '-' && charAt(text, from + 23) == '-') {
@@ -254,14 +245,14 @@ public final class UuidParser {
                         : refusal.constraint(text, from, to, broken, most, least);
             }
         }
-        return refusal instanceof Answer<T> answer ? answer.answer() : scan(text, from, to, value, refusal);
+        return refusal instanceof Answer<R> answer ? answer.answer() : scan(text, from, to, value, refusal);
     }
 
     /**
      * {@link #read(CharSequence, int, int, UuidValue, UuidRefusal)} of octets, each the character of its value. A
      * caller's refusal is handed the octets as a {@link CharSequence}, made only for it.
      */
-    <T> T read(byte[] text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
+    <R> R read(byte[] text, int from, int to, UuidValue<R> value, UuidRefusal<R> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
         if (to - from == LENGTH && text[from + 8] == '-' && text[from + 13] == '-' && text[from + 18] == '-'
                 && text[from + 23] == '-') {
@@ -277,11 +268,11 @@ public final class UuidParser {
                 if (broken == null) {
                     return value.of(most, least);
                 }
-                return refusal instanceof Answer<T> answer ? answer.answer()
+                return refusal instanceof Answer<R> answer ? answer.answer()
                         : refusal.constraint(new Octets(text), from, to, broken, most, least);
             }
         }
-        return refusal instanceof Answer<T> answer ? answer.answer() : scan(new Octets(text), from, to, value, refusal);
+        return refusal instanceof Answer<R> answer ? answer.answer() : scan(new Octets(text), from, to, value, refusal);
     }
 
     /**
@@ -331,7 +322,7 @@ public final class UuidParser {
      * Reads one character at a time, stopping at the first out of place: the one judge of why a text is refused, and
      * the reading {@link #read} is proved against.
      */
-    <T> T scan(CharSequence text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
+    <R> R scan(CharSequence text, int from, int to, UuidValue<R> value, UuidRefusal<R> refusal) {
         int end = to - from > LENGTH ? from + LENGTH : to;
         long most = 0;
         long least = 0;
@@ -392,22 +383,23 @@ public final class UuidParser {
     }
 
     /** The answer of {@code tryParse} and {@code isValid} to every refusal, a constant, so that none allocates. */
-    private record Answer<T>(T answer) implements UuidRefusal<T> {
+    private record Answer<R>(R answer) implements UuidRefusal<R> {
 
         @Override
-        public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public R syntax(CharSequence text, int from, int to, Reason reason, int index) {
             return answer;
         }
 
         @Override
-        public T constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+        public R constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
             return answer;
         }
     }
 
     /**
      * Octets read as text, each the character of its value, so that an index into it is an index into the array. A
-     * view, made for a caller's refusal: what it returns from {@code toString} and {@code subSequence} is a copy.
+     * view, made for a refusal other than the library's own: what it returns from {@code toString} and
+     * {@code subSequence} is a copy.
      */
     private static final class Octets implements CharSequence {
 
@@ -440,16 +432,38 @@ public final class UuidParser {
     }
 
     /**
-     * The options of a {@link UuidParser}, each unset until given; an option given twice is the second. A list is
-     * the set it holds, so an empty one admits no UUID and is refused, where an unset one admits every UUID.
+     * The options of a {@link UuidParser}, each unset until given, and the value function and refusal it answers
+     * with; an option given twice is the second. A list is the set it holds, so an empty one admits no UUID and is
+     * refused, where an unset one admits every UUID.
+     *
+     * @param <T> the value a parse of the parser built returns
      */
-    public static final class Builder {
+    public static final class Builder<T> {
 
         /** Each null where unset. */
         private List<UuidVariant> variants;
         private List<Long> versions;
+        private final UuidValue<T> value;
+        private final UuidRefusal<T> refusal;
 
-        Builder() {
+        Builder(UuidValue<T> value, UuidRefusal<T> refusal) {
+            this.value = value;
+            this.refusal = refusal;
+        }
+
+        /**
+         * A builder of these options whose parser makes a value with {@code value} and answers a refusal with
+         * {@code refusal}, in place of {@link UUID#UUID(long, long)} and {@link UuidRefusal#throwing()}. This builder
+         * is left as it was, so that no reference to it builds a parser of another value than its type says.
+         *
+         * @throws NullPointerException if an argument is null
+         */
+        public <U> Builder<U> reading(UuidValue<U> value, UuidRefusal<U> refusal) {
+            Builder<U> reading = new Builder<>(Objects.requireNonNull(value, "value"),
+                    Objects.requireNonNull(refusal, "refusal"));
+            reading.variants = variants;
+            reading.versions = versions;
+            return reading;
         }
 
         /**
@@ -458,7 +472,7 @@ public final class UuidParser {
          * @throws NullPointerException if {@code variants} is null or holds a null; its message is the JDK's, or
          *         there is none, so it may not name the argument
          */
-        public Builder variants(Collection<UuidVariant> variants) {
+        public Builder<T> variants(Collection<UuidVariant> variants) {
             this.variants = List.copyOf(variants);
             return this;
         }
@@ -468,7 +482,7 @@ public final class UuidParser {
          *
          * @throws NullPointerException as {@link #variants(Collection)} throws it
          */
-        public Builder variants(UuidVariant... variants) {
+        public Builder<T> variants(UuidVariant... variants) {
             return variants(Arrays.asList(variants));
         }
 
@@ -479,7 +493,7 @@ public final class UuidParser {
          * @throws NullPointerException if {@code versions} is null or holds a null; its message is the JDK's, or
          *         there is none, so it may not name the argument
          */
-        public Builder versions(Collection<Integer> versions) {
+        public Builder<T> versions(Collection<Integer> versions) {
             this.versions = versions.stream().map(Integer::longValue).toList();
             return this;
         }
@@ -491,7 +505,7 @@ public final class UuidParser {
          * @throws NullPointerException if {@code versions} is null; its message is the JDK's, so it may not name the
          *         argument
          */
-        public Builder versions(long... versions) {
+        public Builder<T> versions(long... versions) {
             this.versions = Arrays.stream(versions).boxed().toList();
             return this;
         }
@@ -531,15 +545,16 @@ public final class UuidParser {
         }
 
         /**
-         * The parser of these options: {@link #validate} with a refusal that throws at the first violation.
+         * The parser of these options and these functions: {@link #validate} with a refusal that throws at the first
+         * violation.
          *
          * @throws IllegalArgumentException naming the option, where {@code variants} or {@code versions} is empty,
          *         {@code versions} holds a value outside 0 to 15, or is set while {@code variants} is set without
          *         {@link UuidVariant#IETF}: each would admit nothing
          */
-        public UuidParser build() {
+        public UuidParser<T> build() {
             validate(this::refuse);
-            return new UuidParser(this);
+            return new UuidParser<>(this);
         }
 
         private void refuse(Option option, Violation violation, Option other, long value) {
