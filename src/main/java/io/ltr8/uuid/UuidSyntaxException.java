@@ -26,8 +26,6 @@ package io.ltr8.uuid;
  */
 public final class UuidSyntaxException extends UuidParserException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * What was wrong with the text. A minor version may add a reason; a caller that matches every reason keeps a
      * default arm. A new kind of refusal, a new subtype of {@link UuidParserException}, is a change a caller sees: it
