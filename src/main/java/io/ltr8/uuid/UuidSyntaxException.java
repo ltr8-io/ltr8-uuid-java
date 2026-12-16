@@ -24,14 +24,14 @@ package io.ltr8.uuid;
  * subpart of octets that are no UTF-8 one, and quotes nothing. A caller that wants to show the text quotes it
  * itself, with ltr8-unicode-units' {@code io.ltr8.unicode.units.Quote}.
  */
-public final class UuidSyntaxException extends UuidException {
+public final class UuidSyntaxException extends UuidParserException {
 
     private static final long serialVersionUID = 1L;
 
     /**
      * What was wrong with the text. A minor version may add a reason; a caller that matches every reason keeps a
-     * default arm. A new kind of refusal, a new subtype of {@link UuidException}, is a change a caller sees: it breaks
-     * a switch over that type with no {@code default}.
+     * default arm. A new kind of refusal, a new subtype of {@link UuidParserException}, is a change a caller sees: it
+     * breaks a switch over that type with no {@code default}.
      */
     public enum Reason {
 

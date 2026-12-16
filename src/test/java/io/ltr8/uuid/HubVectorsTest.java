@@ -219,7 +219,7 @@ class HubVectorsTest {
             UUID uuid;
             try {
                 uuid = call.get();
-            } catch (UuidException e) {
+            } catch (UuidParserException e) {
                 // No default, so this compiles only while the base permits exactly these two kinds; and every
                 // refusal of every case through every entry point is caught here as the base.
                 switch (e) {

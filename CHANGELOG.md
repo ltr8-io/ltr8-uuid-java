@@ -7,9 +7,9 @@ this port's own.
 
 **What is added** (ltr8-io/ltr8-uuid#45):
 
-- **`UuidException`, a sealed base of every refusal of a parse.** It extends `IllegalArgumentException` and permits
-  `UuidSyntaxException` and `UuidConstraintException`, which now extend it, so a caller catches one type and switches
-  over it with no `default`. Their names, accessors and messages are as they were, and a catch of
+- **`UuidParserException`, a sealed base of every refusal of a parse.** It extends `IllegalArgumentException` and
+  permits `UuidSyntaxException` and `UuidConstraintException`, which now extend it, so a caller catches one type and
+  switches over it with no `default`. Their names, accessors and messages are as they were, and a catch of
   `IllegalArgumentException` still catches both. A new kind of refusal is a change a caller sees: it breaks such a
   switch.
 

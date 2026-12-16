@@ -17,8 +17,8 @@ options to the caller's `UuidOptionRefusal`. The parser is generic in what a par
 the caller's `UuidValue` and `UuidRefusal`, which decide what is built and what a refusal answers (`reading`); a
 parser takes them nowhere else. `UuidVariant` names the four
 variant ranges, and `UuidSyntaxException`, with its `Reason`, is thrown for text that is not of the form. The two
-exceptions are every subtype of the sealed `UuidException`, so a caller's switch over it needs no default. The scope is
-parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
+exceptions are every subtype of the sealed `UuidParserException`, so a caller's switch over it needs no default. The
+scope is parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
 any is a change of scope that starts at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
