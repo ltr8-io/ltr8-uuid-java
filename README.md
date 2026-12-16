@@ -64,7 +64,7 @@ try {
 } catch (UuidSyntaxException e) {
     e.reason();        // DIGIT
     e.index();         // 0
-    e.getMessage();    // expected a hexadecimal digit at index 0 in "{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}"
+    e.getMessage();    // expected a hexadecimal digit at index 0
 }
 Uuids.tryParse("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");   // Optional.empty, and no exception made
 Uuids.isValid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");      // true
@@ -78,6 +78,22 @@ after, a group shorter or longer than its place, and a digit of another script a
 `UuidSyntaxException` naming the first character out of place, or for a text whose every character up to the 36th
 is in place, `LENGTH` at its 37th character or at the end of a text that is short. `UUID.fromString` accepts some of
 those, `1-2-3-4-5` among them.
+
+Every refusal of a parse is a `UuidException`, a sealed class that permits `UuidSyntaxException`, for text not of
+the form, and `UuidConstraintException`, for a UUID a parser's options refuse. A caller catches the one type and
+switches over it with no `default`, and the compiler checks that every kind is matched; or catches
+`IllegalArgumentException`, which it extends:
+
+```java
+try {
+    Uuids.parser().versions(7).build().parse(text);
+} catch (UuidException e) {
+    String why = switch (e) {
+        case UuidSyntaxException s -> s.reason() + " at " + s.index();
+        case UuidConstraintException c -> "refused by " + c.constraint();
+    };
+}
+```
 
 Text is a `CharSequence`, read whole or over a range `[from, to)` of a larger one, or ASCII or UTF-8 octets, read over
 a range `[from, to)` of a `byte[]`. Every index is into the caller's own buffer. Over octets an index counts octets;
@@ -217,6 +233,7 @@ made only for a refusal and only for the caller's own function.
 | The all-zero and all-one UUIDs         | `Uuids.NIL`, `Uuids.MAX`                                                                   |
 | Why and where text was refused         | `UuidSyntaxException.reason()`, a `UuidSyntaxException.Reason`; `index()`                  |
 | Which option refused a UUID            | `UuidConstraintException.constraint()`, a `UuidConstraintException.Constraint`             |
+| Catch every refusal of a parse         | `UuidException`, sealed: a `UuidSyntaxException` or a `UuidConstraintException`            |
 | Write the text as a `String`           | `UUID.toString()`, the JDK's                                                               |
 | The two 64-bit halves                  | `getMostSignificantBits()`, `getLeastSignificantBits()`, `new UUID(long, long)`, the JDK's |
 
@@ -227,7 +244,8 @@ two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option
 (`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidRefusal` and `UuidOptionRefusal` are the
 caller's functions.
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
-constraint, keeps a default arm.
+constraint, keeps a default arm. A new kind of refusal, a new subtype of `UuidException`, is a change a caller sees:
+it breaks a switch over `UuidException` with no `default`.
 
 ## Conformance to RFC 9562
 
@@ -260,7 +278,7 @@ constraint, keeps a default arm.
   shorter or longer than its place are all refused. A digit is ASCII `0`-`9`, `a`-`f` or `A`-`F` and nothing else:
   FULLWIDTH DIGIT ONE (U+FF11) and ARABIC-INDIC DIGIT ONE (U+0661), which `Character.digit` takes as digits, are
   refused.
-- **Refusals are unchecked.** `UuidSyntaxException` and `UuidConstraintException` extend
+- **Refusals are unchecked.** `UuidSyntaxException` and `UuidConstraintException` extend `UuidException`, a sealed
   `IllegalArgumentException`. The characters are judged left to right, and the first one out of place is reported:
   `SEPARATOR` where a hyphen belongs (index 8, 13, 18 or 23) and something else is there, `DIGIT` where a hexadecimal
   digit belongs and something else, a hyphen included, is there. Only when every character up to the 36th is as

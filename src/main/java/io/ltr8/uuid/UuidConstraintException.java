@@ -23,13 +23,14 @@ package io.ltr8.uuid;
  * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link UuidRefusal}, whose
  * {@link UuidRefusal#constraint} is handed its halves.
  */
-public final class UuidConstraintException extends IllegalArgumentException {
+public final class UuidConstraintException extends UuidException {
 
     private static final long serialVersionUID = 1L;
 
     /**
-     * The option that refused the UUID, in the order a parser judges them. A minor version may add
-     * a constraint; a caller that matches every constraint keeps a default arm.
+     * The option that refused the UUID, in the order a parser judges them. A minor version may add a constraint; a
+     * caller that matches every constraint keeps a default arm. A new kind of refusal, a new subtype of
+     * {@link UuidException}, is a change a caller sees: it breaks a switch over that type with no {@code default}.
      */
     public enum Constraint {
 

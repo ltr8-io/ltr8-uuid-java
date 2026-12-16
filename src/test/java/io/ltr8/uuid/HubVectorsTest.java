@@ -219,16 +219,22 @@ class HubVectorsTest {
             UUID uuid;
             try {
                 uuid = call.get();
-            } catch (UuidSyntaxException e) {
-                Syntax refused = new Syntax(e.reason(), e.index());
-                String answered = answered(c, text, offset, octets, refused);
-                if (answered != null) {
-                    differences.add(name + " refused " + answered + ", expected " + expected(c));
-                }
-                return;
-            } catch (UuidConstraintException e) {
-                if (!named(e.constraint(), c)) {
-                    differences.add(name + " refused the constraint " + e.constraint() + ", expected " + expected(c));
+            } catch (UuidException e) {
+                // No default, so this compiles only while the base permits exactly these two kinds; and every
+                // refusal of every case through every entry point is caught here as the base.
+                switch (e) {
+                    case UuidSyntaxException s -> {
+                        String answered = answered(c, text, offset, octets, new Syntax(s.reason(), s.index()));
+                        if (answered != null) {
+                            differences.add(name + " refused " + answered + ", expected " + expected(c));
+                        }
+                    }
+                    case UuidConstraintException k -> {
+                        if (!named(k.constraint(), c)) {
+                            differences.add(name + " refused the constraint " + k.constraint() + ", expected "
+                                    + expected(c));
+                        }
+                    }
                 }
                 return;
             } catch (RuntimeException e) {
