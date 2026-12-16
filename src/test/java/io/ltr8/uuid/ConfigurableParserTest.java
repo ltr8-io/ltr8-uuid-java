@@ -279,7 +279,7 @@ class ConfigurableParserTest {
     private static Optional<UUID> parsed(UuidParser<UUID> parser, CharSequence text, int from, int to) {
         try {
             return Optional.of(parser == null ? Uuids.parse(text, from, to) : parser.parse(text, from, to));
-        } catch (UuidSyntaxException | UuidConstraintException e) {
+        } catch (UuidParserException e) {
             return Optional.empty();
         }
     }

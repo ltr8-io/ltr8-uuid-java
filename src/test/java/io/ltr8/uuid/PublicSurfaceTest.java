@@ -59,10 +59,11 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("Uuids", "UuidSyntaxException", "UuidSyntaxException$Reason", "UuidVariant", "UuidParser",
-                "UuidParser$Builder", "UuidConstraintException", "UuidConstraintException$Constraint", "UuidValue",
-                "UuidRefusal", "UuidRefusal$SyntaxFunction", "UuidRefusal$ConstraintFunction", "UuidOptionRefusal",
-                "UuidOptionRefusal$Option", "UuidOptionRefusal$Violation"), exported);
+        assertEquals(Set.of("Uuids", "UuidParserException", "UuidSyntaxException", "UuidSyntaxException$Reason",
+                "UuidVariant", "UuidParser", "UuidParser$Builder", "UuidConstraintException",
+                "UuidConstraintException$Constraint", "UuidValue", "UuidRefusal", "UuidRefusal$SyntaxFunction",
+                "UuidRefusal$ConstraintFunction", "UuidOptionRefusal", "UuidOptionRefusal$Option",
+                "UuidOptionRefusal$Violation"), exported);
     }
 
     @Test
@@ -147,8 +148,8 @@ class PublicSurfaceTest {
 
     @Test
     void theParserItsBuilderAndTheExceptionsCannotBeMadeOutsideThePackage() {
-        for (Class<?> type : List.of(UuidParser.class, UuidParser.Builder.class, UuidConstraintException.class,
-                UuidSyntaxException.class)) {
+        for (Class<?> type : List.of(UuidParser.class, UuidParser.Builder.class, UuidParserException.class,
+                UuidConstraintException.class, UuidSyntaxException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -195,14 +196,24 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theExceptionIsAnIllegalArgumentException() {
-        assertEquals(IllegalArgumentException.class, UuidSyntaxException.class.getSuperclass());
+    void theBaseIsASealedIllegalArgumentExceptionOfTheTwoKindsAndNoMemberOfItsOwn() {
+        assertEquals(IllegalArgumentException.class, UuidParserException.class.getSuperclass());
+        assertTrue(UuidParserException.class.isSealed());
+        assertTrue(Modifier.isAbstract(UuidParserException.class.getModifiers()));
+        assertEquals(List.of(UuidSyntaxException.class, UuidConstraintException.class),
+                List.of(UuidParserException.class.getPermittedSubclasses()));
+        assertEquals(Set.of(), publicMembers(UuidParserException.class));
+    }
+
+    @Test
+    void theExceptionIsAUuidParserException() {
+        assertEquals(UuidParserException.class, UuidSyntaxException.class.getSuperclass());
     }
 
     @Test
     void theConstraintExceptionHasExactlyTheSettledMembers() {
         assertEquals(Set.of("constraint()"), publicMembers(UuidConstraintException.class));
-        assertEquals(IllegalArgumentException.class, UuidConstraintException.class.getSuperclass());
+        assertEquals(UuidParserException.class, UuidConstraintException.class.getSuperclass());
     }
 
     @Test
