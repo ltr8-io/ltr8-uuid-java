@@ -375,12 +375,13 @@ on every run; compiled code only allocates less, because C2's escape analysis re
 `Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates,
 a thrown refusal's at the depth of stack stated.
 
-`UuidParseAllocationTest` holds these figures, each exactly: zero where the figure is zero, the bytes of the same
+`UuidParseAllocationTest` holds these figures: exactly zero where the figure is zero, exactly the bytes of the same
 objects built by the test where a call returns a value, the `UUID`, the `Optional` around it or the view of the
-octets, and the figure itself for a thrown refusal. A thrown refusal is measured from a stack made up to the same
-depth whatever runs the test, and `parseAllocation` sets the object layout the figures are of, which is every JDK's
-default from 21 to 26, so they come out the same on Java 21 to 27. `./gradlew parseAllocation` runs it, and `test`
-runs it.
+octets, and the figure as a ceiling for a thrown refusal, which fails the test only by allocating more: a figure
+guards against a regression, and a JDK that allocates less has made none. A thrown refusal is measured from a stack
+made up to the same depth whatever runs the test, and `parseAllocation` sets the object layout the figures are of,
+which is every JDK's default from 21 to 26, so they come out the same on Java 21 to 27. `./gradlew parseAllocation`
+runs it, and `test` runs it.
 
 ## Speed
 
