@@ -19,6 +19,7 @@ import static io.ltr8.uuid.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,7 +44,7 @@ class UuidParseAllocationTest {
     private static final int TO = IN_BUFFER.indexOf(';');
     private static final StringBuilder BUILDER = new StringBuilder(V4);
     private static final String REFUSED = "919108f7-52d1-4320-9bac-f847db4148ag";
-    private static final UuidParser V4_OR_V7 = Uuids.parser().versions(4, 7).build();
+    private static final UuidParser<UUID> V4_OR_V7 = Uuids.parser().versions(4, 7).build();
     private static final String V1 = "c232ab00-9414-11ec-b3c8-9f6bdeced846";
     private static final String REFUSED_IN_BUFFER = "id=" + REFUSED + ";";
     private static final StringBuilder REFUSED_BUILDER = new StringBuilder(REFUSED);
@@ -76,8 +77,25 @@ class UuidParseAllocationTest {
     private record View(byte[] octets) {
     }
 
-    private static final UuidReader<UUID> THROWING_READER = V4_OR_V7.reader(UUID::new, UuidRefusal.throwing());
-    private static final UuidReader<UUID> HELD_READER = V4_OR_V7.reader(HELD, SENTINEL);
+    private static final UuidParser<UUID> THROWING = Uuids.parser().versions(4, 7)
+            .reading(UUID::new, UuidRefusal.throwing()).build();
+    private static final UuidParser<UUID> HELD_ANY = Uuids.parser().reading(HELD, SENTINEL).build();
+    private static final UuidParser<UUID> HELD_PARSER = Uuids.parser().versions(4, 7).reading(HELD, SENTINEL).build();
+
+    /** Where {@link #VALID}'s refusal keeps why, so that it records without allocating. */
+    private static Enum<?> whyCode;
+    private static int whyIndex;
+    /** A validating parser: {@code Boolean.TRUE} where it admits, and a refusal that records why and answers false. */
+    private static final UuidParser<Boolean> VALID = Uuids.parser().versions(4, 7).reading(
+            (most, least) -> Boolean.TRUE, UuidRefusal.of((text, from, to, reason, index) -> {
+                whyCode = reason;
+                whyIndex = index;
+                return Boolean.FALSE;
+            }, (text, from, to, constraint, most, least) -> {
+                whyCode = constraint;
+                whyIndex = -1;
+                return Boolean.FALSE;
+            })).build();
 
     @BeforeAll
     static void measurable() {
@@ -148,23 +166,25 @@ class UuidParseAllocationTest {
         ledger.none("versions(4, 7) parser .isValid byte[] constraint refused",
                 () -> sink = V4_OR_V7.isValid(V1_OCTETS, FROM, TO));
 
-        ledger.noneBeyond("Uuids.parse byte[], UUID::new",
-                () -> sink = Uuids.parse(IN_OCTETS, FROM, TO, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("bound reader .read byte[], UUID::new",
-                () -> sink = THROWING_READER.read(IN_OCTETS, FROM, TO), value);
-        ledger.none("Uuids.parse byte[], a held value", () -> sink = Uuids.parse(IN_OCTETS, FROM, TO, HELD, SENTINEL));
-        ledger.none("bound reader .read byte[], a held value", () -> sink = HELD_READER.read(IN_OCTETS, FROM, TO));
+        ledger.noneBeyond("bound parser .parse byte[], UUID::new", () -> sink = THROWING.parse(IN_OCTETS, FROM, TO),
+                value);
+        ledger.none("bound parser .parse byte[], a held value", () -> sink = HELD_PARSER.parse(IN_OCTETS, FROM, TO));
+        ledger.noneBeyond("bound parser .tryParse byte[], a held value",
+                () -> sink = HELD_PARSER.tryParse(IN_OCTETS, FROM, TO), () -> sink = Optional.of(V4_HELD));
         Runnable view = () -> sink = new View(REFUSED_OCTETS);
-        ledger.noneBeyond("Uuids.parse byte[] refused, a held sentinel",
-                () -> sink = Uuids.parse(REFUSED_OCTETS, FROM, TO, HELD, SENTINEL), view);
-        ledger.noneBeyond("bound reader .read byte[] refused, a held sentinel",
-                () -> sink = HELD_READER.read(REFUSED_OCTETS, FROM, TO), view);
-        ledger.noneBeyond("bound reader .read byte[] constraint refused, a held sentinel",
-                () -> sink = HELD_READER.read(V1_OCTETS, FROM, TO), view);
-        ledger.throwsExactly("bound reader .read byte[] refused, throwing()", UuidSyntaxException.class,
-                () -> sink = THROWING_READER.read(REFUSED_OCTETS, FROM, TO), 2896);
-        ledger.throwsExactly("bound reader .read byte[] constraint refused, throwing()", UuidConstraintException.class,
-                () -> sink = THROWING_READER.read(V1_OCTETS, FROM, TO), 2808);
+        ledger.noneBeyond("bound parser .parse byte[] refused, a held sentinel",
+                () -> sink = HELD_PARSER.parse(REFUSED_OCTETS, FROM, TO), view);
+        ledger.noneBeyond("bound parser .parse byte[] constraint refused, a held sentinel",
+                () -> sink = HELD_PARSER.parse(V1_OCTETS, FROM, TO), view);
+        ledger.none("bound parser .tryParse byte[] refused, a held sentinel",
+                () -> sink = HELD_PARSER.tryParse(REFUSED_OCTETS, FROM, TO));
+        ledger.throwsExactly("bound parser .parse byte[] refused, throwing()", UuidSyntaxException.class,
+                () -> sink = THROWING.parse(REFUSED_OCTETS, FROM, TO), 2896);
+        ledger.throwsExactly("bound parser .parse byte[] constraint refused, throwing()", UuidConstraintException.class,
+                () -> sink = THROWING.parse(V1_OCTETS, FROM, TO), 2808);
+        ledger.none("validating parser .parse byte[]", () -> sink = VALID.parse(IN_OCTETS, FROM, TO));
+        ledger.noneBeyond("validating parser .parse byte[] refused", () -> sink = VALID.parse(REFUSED_OCTETS, FROM, TO),
+                view);
     }
 
     /** The text and the octets written into the caller's buffer, and the octets read from it, allocate nothing. */
@@ -182,80 +202,62 @@ class UuidParseAllocationTest {
     }
 
     /**
-     * The forms given the caller's functions, per call and bound once: with {@code UUID::new}, the {@code UUID} and
-     * nothing else; with functions that return an instance they hold, nothing on success and nothing on either
-     * refusal; with {@link UuidRefusal#throwing()}, what {@code parse} costs.
+     * A parser built with the caller's functions: with {@code UUID::new}, the {@code UUID} and nothing else; with
+     * functions that return an instance they hold, nothing on success and nothing on either refusal, and
+     * {@code tryParse} the {@link Optional} alone; a validating parser nothing either way; with
+     * {@link UuidRefusal#throwing()}, what {@code parse} costs.
      */
     @Test
     void callerFunctions() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("UUID, the caller's functions");
         Runnable value = () -> sink = new UUID(MOST, LEAST);
 
-        ledger.noneBeyond("Uuids.parse(text, UUID::new, throwing())",
-                () -> sink = Uuids.parse(V4, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("Uuids.parse ranged, UUID::new",
-                () -> sink = Uuids.parse(IN_BUFFER, FROM, TO, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("Uuids.parse StringBuilder, UUID::new",
-                () -> sink = Uuids.parse(BUILDER, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("versions(4, 7) parser .parse, UUID::new",
-                () -> sink = V4_OR_V7.parse(V4, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("versions(4, 7) parser .parse ranged, UUID::new",
-                () -> sink = V4_OR_V7.parse(IN_BUFFER, FROM, TO, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("versions(4, 7) parser .parse StringBuilder, UUID::new",
-                () -> sink = V4_OR_V7.parse(BUILDER, UUID::new, UuidRefusal.throwing()), value);
-        ledger.noneBeyond("bound reader .read, UUID::new", () -> sink = THROWING_READER.read(V4), value);
-        ledger.noneBeyond("bound reader .read ranged, UUID::new",
-                () -> sink = THROWING_READER.read(IN_BUFFER, FROM, TO), value);
-        ledger.noneBeyond("bound reader .read StringBuilder, UUID::new",
-                () -> sink = THROWING_READER.read(BUILDER), value);
+        ledger.noneBeyond("bound parser .parse, UUID::new", () -> sink = THROWING.parse(V4), value);
+        ledger.noneBeyond("bound parser .parse ranged, UUID::new", () -> sink = THROWING.parse(IN_BUFFER, FROM, TO),
+                value);
+        ledger.noneBeyond("bound parser .parse StringBuilder, UUID::new", () -> sink = THROWING.parse(BUILDER), value);
 
-        ledger.none("Uuids.parse, a held value", () -> sink = Uuids.parse(V4, HELD, SENTINEL));
-        ledger.none("Uuids.parse ranged, a held value", () -> sink = Uuids.parse(IN_BUFFER, FROM, TO, HELD, SENTINEL));
-        ledger.none("Uuids.parse StringBuilder, a held value", () -> sink = Uuids.parse(BUILDER, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse, a held value", () -> sink = V4_OR_V7.parse(V4, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse ranged, a held value",
-                () -> sink = V4_OR_V7.parse(IN_BUFFER, FROM, TO, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse StringBuilder, a held value",
-                () -> sink = V4_OR_V7.parse(BUILDER, HELD, SENTINEL));
-        ledger.none("bound reader .read, a held value", () -> sink = HELD_READER.read(V4));
-        ledger.none("bound reader .read ranged, a held value", () -> sink = HELD_READER.read(IN_BUFFER, FROM, TO));
-        ledger.none("bound reader .read StringBuilder, a held value", () -> sink = HELD_READER.read(BUILDER));
+        for (UuidParser<UUID> held : List.of(HELD_ANY, HELD_PARSER)) {
+            String name = held == HELD_ANY ? "bound parser" : "bound versions(4, 7) parser";
+            ledger.none(name + " .parse, a held value", () -> sink = held.parse(V4));
+            ledger.none(name + " .parse ranged, a held value", () -> sink = held.parse(IN_BUFFER, FROM, TO));
+            ledger.none(name + " .parse StringBuilder, a held value", () -> sink = held.parse(BUILDER));
+            ledger.noneBeyond(name + " .tryParse, a held value", () -> sink = held.tryParse(V4),
+                    () -> sink = Optional.of(V4_HELD));
+            ledger.noneBeyond(name + " .tryParse ranged, a held value", () -> sink = held.tryParse(IN_BUFFER, FROM, TO),
+                    () -> sink = Optional.of(V4_HELD));
+            ledger.none(name + " .isValid, a held value", () -> sink = held.isValid(V4));
 
-        ledger.none("Uuids.parse refused, a held sentinel", () -> sink = Uuids.parse(REFUSED, HELD, SENTINEL));
-        ledger.none("Uuids.parse ranged refused, a held sentinel",
-                () -> sink = Uuids.parse(REFUSED_IN_BUFFER, FROM, TO, HELD, SENTINEL));
-        ledger.none("Uuids.parse StringBuilder refused, a held sentinel",
-                () -> sink = Uuids.parse(REFUSED_BUILDER, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse refused, a held sentinel",
-                () -> sink = V4_OR_V7.parse(REFUSED, HELD, SENTINEL));
-        ledger.none("bound reader .read refused, a held sentinel", () -> sink = HELD_READER.read(REFUSED));
-        ledger.none("bound reader .read ranged refused, a held sentinel",
-                () -> sink = HELD_READER.read(REFUSED_IN_BUFFER, FROM, TO));
-        ledger.none("bound reader .read StringBuilder refused, a held sentinel",
-                () -> sink = HELD_READER.read(REFUSED_BUILDER));
+            ledger.none(name + " .parse refused, a held sentinel", () -> sink = held.parse(REFUSED));
+            ledger.none(name + " .parse ranged refused, a held sentinel",
+                    () -> sink = held.parse(REFUSED_IN_BUFFER, FROM, TO));
+            ledger.none(name + " .parse StringBuilder refused, a held sentinel",
+                    () -> sink = held.parse(REFUSED_BUILDER));
+            ledger.none(name + " .tryParse refused", () -> sink = held.tryParse(REFUSED));
+            ledger.none(name + " .isValid refused", () -> sink = held.isValid(REFUSED));
+        }
 
-        ledger.none("versions(4, 7) parser .parse constraint refused, a held sentinel",
-                () -> sink = V4_OR_V7.parse(V1, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse ranged constraint refused, a held sentinel",
-                () -> sink = V4_OR_V7.parse(V1_IN_BUFFER, FROM, TO, HELD, SENTINEL));
-        ledger.none("versions(4, 7) parser .parse StringBuilder constraint refused, a held sentinel",
-                () -> sink = V4_OR_V7.parse(V1_BUILDER, HELD, SENTINEL));
-        ledger.none("bound reader .read constraint refused, a held sentinel", () -> sink = HELD_READER.read(V1));
-        ledger.none("bound reader .read ranged constraint refused, a held sentinel",
-                () -> sink = HELD_READER.read(V1_IN_BUFFER, FROM, TO));
-        ledger.none("bound reader .read StringBuilder constraint refused, a held sentinel",
-                () -> sink = HELD_READER.read(V1_BUILDER));
+        ledger.none("bound versions(4, 7) parser .parse constraint refused, a held sentinel",
+                () -> sink = HELD_PARSER.parse(V1));
+        ledger.none("bound versions(4, 7) parser .parse ranged constraint refused, a held sentinel",
+                () -> sink = HELD_PARSER.parse(V1_IN_BUFFER, FROM, TO));
+        ledger.none("bound versions(4, 7) parser .parse StringBuilder constraint refused, a held sentinel",
+                () -> sink = HELD_PARSER.parse(V1_BUILDER));
+        ledger.none("bound versions(4, 7) parser .tryParse constraint refused", () -> sink = HELD_PARSER.tryParse(V1));
 
-        ledger.throwsExactly("Uuids.parse refused, throwing()", UuidSyntaxException.class,
-                () -> sink = Uuids.parse(REFUSED, UUID::new, UuidRefusal.throwing()), 2880);
-        ledger.throwsExactly("versions(4, 7) parser .parse refused, throwing()", UuidSyntaxException.class,
-                () -> sink = V4_OR_V7.parse(REFUSED, UUID::new, UuidRefusal.throwing()), 2880);
-        ledger.throwsExactly("versions(4, 7) parser .parse constraint refused, throwing()",
-                UuidConstraintException.class, () -> sink = V4_OR_V7.parse(V1, UUID::new, UuidRefusal.throwing()),
-                2792);
-        ledger.throwsExactly("bound reader .read refused, throwing()", UuidSyntaxException.class,
-                () -> sink = THROWING_READER.read(REFUSED), 2880);
-        ledger.throwsExactly("bound reader .read constraint refused, throwing()", UuidConstraintException.class,
-                () -> sink = THROWING_READER.read(V1), 2792);
+        ledger.none("validating parser .parse", () -> sink = VALID.parse(V4));
+        ledger.none("validating parser .parse ranged", () -> sink = VALID.parse(IN_BUFFER, FROM, TO));
+        ledger.none("validating parser .parse StringBuilder", () -> sink = VALID.parse(BUILDER));
+        ledger.none("validating parser .parse refused", () -> sink = VALID.parse(REFUSED));
+        ledger.none("validating parser .parse ranged refused", () -> sink = VALID.parse(REFUSED_IN_BUFFER, FROM, TO));
+        ledger.none("validating parser .parse StringBuilder refused", () -> sink = VALID.parse(REFUSED_BUILDER));
+        ledger.none("validating parser .parse constraint refused", () -> sink = VALID.parse(V1));
+
+        ledger.throwsExactly("bound parser .parse refused, throwing()", UuidSyntaxException.class,
+                () -> sink = THROWING.parse(REFUSED), 2880);
+        ledger.throwsExactly("bound parser .parse ranged refused, throwing()", UuidSyntaxException.class,
+                () -> sink = THROWING.parse(REFUSED_IN_BUFFER, FROM, TO), 2880);
+        ledger.throwsExactly("bound parser .parse constraint refused, throwing()", UuidConstraintException.class,
+                () -> sink = THROWING.parse(V1), 2792);
     }
 }

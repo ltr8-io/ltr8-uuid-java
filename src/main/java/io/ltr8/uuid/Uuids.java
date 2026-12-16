@@ -29,10 +29,9 @@ import java.util.UUID;
  * 128 bits, so this library defines no type of its own. What {@code UUID} answers correctly is left to it:
  * {@link UUID#toString()} writes the text in lower case, and {@link UUID#getMostSignificantBits()},
  * {@link UUID#getLeastSignificantBits()} and {@link UUID#UUID(long, long)} are the two 64-bit halves. What it lacks
- * or answers otherwise is here: text read strictly ({@link #parse}, {@link #tryParse}, {@link #isValid},
- * {@link #parse(CharSequence, UuidValue, UuidRefusal)} where the caller decides what is built, and {@link #parser()}
- * for a parser that admits only some variants or versions), the text written into the caller's buffer
- * ({@link #writeText}), the variant as a family
+ * or answers otherwise is here: text read strictly ({@link #parse}, {@link #tryParse}, {@link #isValid}, and
+ * {@link #parser()} for a parser that admits only some variants or versions, or that builds what the caller decides),
+ * the text written into the caller's buffer ({@link #writeText}), the variant as a family
  * ({@link #variant}), the version where the variant gives it one ({@link #version}), the time of every time-based
  * version ({@link #unixMillis}, {@link #timestampField}, {@link #timestampInstant}), the 16 octets
  * ({@link #toBytes}, {@link #ofBytes}) and their order ({@link #OCTET_ORDER}). {@link UUID#version()} is the raw
@@ -114,27 +113,6 @@ public final class Uuids {
         return UuidParser.ANY.parse(text, from, to);
     }
 
-    /**
-     * What {@code value} makes of the UUID {@code text} names, and otherwise what {@code refusal} answers:
-     * {@link UuidParser#parse(CharSequence, UuidValue, UuidRefusal)} of {@link UuidParser#ANY}, which refuses only
-     * text not of the form.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parse(CharSequence text, UuidValue<T> value, UuidRefusal<T> refusal) {
-        return UuidParser.ANY.parse(text, value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, UuidValue, UuidRefusal)} of the text {@code text} holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parse(CharSequence text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
-        return UuidParser.ANY.parse(text, from, to, value, refusal);
-    }
-
     /** The UUID {@code text} names, or empty where {@link #parse(CharSequence)} would refuse it. */
     public static Optional<UUID> tryParse(CharSequence text) {
         return tryParse(text, 0, Objects.requireNonNull(text, "text").length());
@@ -174,16 +152,6 @@ public final class Uuids {
      */
     public static UUID parse(byte[] text, int from, int to) {
         return UuidParser.ANY.parse(text, from, to);
-    }
-
-    /**
-     * {@link UuidParser#parse(byte[], int, int, UuidValue, UuidRefusal)} of {@link UuidParser#ANY}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parse(byte[] text, int from, int to, UuidValue<T> value, UuidRefusal<T> refusal) {
-        return UuidParser.ANY.parse(text, from, to, value, refusal);
     }
 
     /** The UUID the octets over {@code [from, to)} name, or empty where {@link #parse(byte[], int, int)} refuses. */
@@ -258,11 +226,13 @@ public final class Uuids {
     }
 
     /**
-     * Makes a {@link UuidParser} that admits only the variants and versions given. Each option is unset until given,
-     * and a parser with none set admits every UUID, as {@link UuidParser#ANY} does.
+     * Makes a {@link UuidParser} that admits only the variants and versions given, and may make another value or
+     * answer a refusal otherwise ({@link UuidParser.Builder#reading}). Each option is unset until given, and a parser
+     * with none set admits every UUID, as {@link UuidParser#ANY} does. Unless it is told otherwise, its parser makes a
+     * value with {@link UUID#UUID(long, long)} and refuses with {@link UuidRefusal#throwing()}.
      */
-    public static UuidParser.Builder parser() {
-        return new UuidParser.Builder();
+    public static UuidParser.Builder<UUID> parser() {
+        return new UuidParser.Builder<>(UUID::new, UuidRefusal.throwing());
     }
 
     /**

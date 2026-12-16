@@ -24,6 +24,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -82,7 +83,7 @@ class HubVectorsTest {
     }
 
     private List<String> judge(Case c) {
-        UuidParser.Builder builder = Uuids.parser();
+        UuidParser.Builder<UUID> builder = Uuids.parser();
         if (c.option("variants") instanceof List<?> names) {
             builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
         }
@@ -91,7 +92,7 @@ class HubVectorsTest {
         }
         List<String> violations = new ArrayList<>();
         builder.validate((option, violation, other, value) -> violations.add(option + " " + violation));
-        UuidParser parser;
+        UuidParser<UUID> parser;
         try {
             parser = builder.build();
         } catch (IllegalArgumentException e) {
@@ -125,8 +126,9 @@ class HubVectorsTest {
                     () -> parser.parse(CharBuffer.wrap(text))));
             reads.add(new Read("parser.parse(String, from, to)", text, from, false,
                     () -> parser.parse(buffer, from, to)));
-            reads.add(new Read("parser.reader(...).read(String)", text, 0, false,
-                    () -> parser.reader(UUID::new, UuidRefusal.throwing()).read(text)));
+            UuidParser<UUID> bound = builder.reading(UUID::new, UuidRefusal.throwing()).build();
+            reads.add(new Read("parser reading(UUID::new, throwing()).parse(String)", text, 0, false,
+                    () -> bound.parse(text)));
             if (defaults) {
                 reads.add(new Read("Uuids.parse(String)", text, 0, false, () -> Uuids.parse(text)));
                 reads.add(new Read("Uuids.parse(StringBuilder, from, to)", text, from, false,
@@ -136,18 +138,18 @@ class HubVectorsTest {
             same("parser.isValid(from, to)", parser.isValid(buffer, from, to), c.accepted() != null, differences);
             present("parser.tryParse", parser.tryParse(text), c, differences);
             present("parser.tryParse(from, to)", parser.tryParse(buffer, from, to), c, differences);
-            functions("parser.parse(text, value, refusal)", c, text, 0, false,
-                    (value, refusal) -> parser.parse(text, value, refusal), differences);
+            functions("parser reading(value, refusal) of text", c, text, 0, false, builder, p -> p.parse(text),
+                    p -> p.tryParse(text), differences);
             if (defaults) {
                 same("Uuids.isValid", Uuids.isValid(text), c.accepted() != null, differences);
                 present("Uuids.tryParse", Uuids.tryParse(text), c, differences);
             }
             if (!lone(text)) {
-                octets("UTF-8", text.getBytes(StandardCharsets.UTF_8), text, parser, defaults, c, reads,
+                octets("UTF-8", text.getBytes(StandardCharsets.UTF_8), text, parser, builder, defaults, c, reads,
                         differences);
             }
         } else {
-            octets("octets", c.octets(), null, parser, defaults, c, reads, differences);
+            octets("octets", c.octets(), null, parser, builder, defaults, c, reads, differences);
         }
         for (Read read : reads) {
             read.judge(c, differences);
@@ -169,8 +171,9 @@ class HubVectorsTest {
     }
 
     /** The octets, whole and over a range of a larger array; an index of the case counts octets of them. */
-    private static void octets(String kind, byte[] octets, String text, UuidParser parser, boolean defaults, Case c,
-                               List<Read> reads, List<String> differences) {
+    private static void octets(String kind, byte[] octets, String text, UuidParser<UUID> parser,
+                               UuidParser.Builder<UUID> builder, boolean defaults, Case c, List<Read> reads,
+                               List<String> differences) {
         byte[] buffer = new byte[octets.length + 5];
         buffer[0] = 'x';
         buffer[1] = 'y';
@@ -187,8 +190,8 @@ class HubVectorsTest {
                 differences);
         present("parser.tryParse(byte[] " + kind + ", 0, length)", parser.tryParse(octets, 0, octets.length), c,
                 differences);
-        functions("parser.parse(byte[] " + kind + ", 0, length, value, refusal)", c, text, 0, true,
-                (value, refusal) -> parser.parse(octets, 0, octets.length, value, refusal), differences);
+        functions("parser reading(value, refusal) of byte[] " + kind + ", 0, length", c, text, 0, true, builder,
+                p -> p.parse(octets, 0, octets.length), p -> p.tryParse(octets, 0, octets.length), differences);
         reads.add(new Read("parser.parse(byte[] " + kind + ", from, to)", text, from, true,
                 () -> parser.parse(buffer, from, to)));
         if (defaults) {
@@ -202,8 +205,8 @@ class HubVectorsTest {
         }
         same("parser.isValid(byte[] " + kind + ")", parser.isValid(buffer, from, to), accepts, differences);
         present("parser.tryParse(byte[] " + kind + ")", parser.tryParse(buffer, from, to), c, differences);
-        functions("parser.parse(byte[] " + kind + ", value, refusal)", c, text, from, true,
-                (value, refusal) -> parser.parse(buffer, from, to, value, refusal), differences);
+        functions("parser reading(value, refusal) of byte[] " + kind, c, text, from, true, builder,
+                p -> p.parse(buffer, from, to), p -> p.tryParse(buffer, from, to), differences);
     }
 
     /**
@@ -256,9 +259,13 @@ class HubVectorsTest {
         return refused.reason() + " at " + (octets ? "octet " : "") + index;
     }
 
-    /** The caller's functions, which receive what the exception would carry, and build nothing for a refusal. */
+    /**
+     * The caller's functions, bound to a parser of the case's options: they receive what the exception would carry,
+     * and build nothing for a refusal; its {@code tryParse} never calls the refusal.
+     */
     private static void functions(String name, Case c, String text, int offset, boolean octets,
-                                  Functions call, List<String> differences) {
+                                  UuidParser.Builder<UUID> options, Function<UuidParser<UUID>, UUID> parse,
+                                  Function<UuidParser<UUID>, Optional<UUID>> tryParse, List<String> differences) {
         Object[] got = new Object[1];
         UuidRefusal<UUID> refusal = new UuidRefusal<>() {
             @Override
@@ -273,7 +280,15 @@ class HubVectorsTest {
                 return new UUID(most, least);
             }
         };
-        UUID read = call.parse(UUID::new, refusal);
+        UuidParser<UUID> bound = options.reading(UUID::new, refusal).build();
+        Optional<UUID> tried = tryParse.apply(bound);
+        if (got[0] != null) {
+            differences.add(name + ": tryParse called the refusal");
+        }
+        if (tried.isPresent() != (c.accepted() != null)) {
+            differences.add(name + ": tryParse answered " + tried + ", expected " + expected(c));
+        }
+        UUID read = parse.apply(bound);
         if (got[0] instanceof Syntax syntax) {
             String answered = answered(c, text, offset, octets, syntax);
             if (answered != null) {
@@ -288,11 +303,6 @@ class HubVectorsTest {
         } else if (!Objects.equals(read, uuidOf((Map<?, ?>) c.accepted()))) {
             differences.add(HubSuite.differs(name + " read", expectedUuid(c), String.valueOf(read)));
         }
-    }
-
-    @FunctionalInterface
-    private interface Functions {
-        UUID parse(UuidValue<UUID> value, UuidRefusal<UUID> refusal);
     }
 
     /** Whether the constraint is the case's: a port names it as its option, in the port's own casing. */

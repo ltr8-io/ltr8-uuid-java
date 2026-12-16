@@ -16,12 +16,14 @@
 package io.ltr8.uuid;
 
 /**
- * Makes the value of a UUID a parse admits, from its two 64-bit halves: given to a parse in place of
- * {@link java.util.UUID}'s constructor, so that the caller decides what is built. {@code UUID::new} is one.
+ * Makes the value of a UUID a parse admits, from its two 64-bit halves: bound to a parser by
+ * {@link UuidParser.Builder#reading} in place of {@link java.util.UUID}'s constructor, so that the caller decides what
+ * is built. {@code UUID::new} is one, and the default.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
- * never for a text it refuses. A function that captures nothing and returns an instance it holds, such as
- * {@link Uuids#NIL} where both halves are 0, makes a parse that allocates nothing.
+ * never for a text it refuses; {@code tryParse} calls it as {@code parse} does, and {@code isValid} never. It takes
+ * the halves and not the text, so it serves text and octets alike. A function that returns an instance it holds,
+ * such as {@link Uuids#NIL} where both halves are 0, makes a parse that allocates nothing.
  *
  * @param <T> the value the parse returns
  */
@@ -30,7 +32,8 @@ public interface UuidValue<T> {
 
     /**
      * The value of the UUID whose most significant 64 bits are {@code most} and least significant {@code least}, as
-     * {@link java.util.UUID#UUID(long, long)} takes them. What it returns, null included, is the parse's result.
+     * {@link java.util.UUID#UUID(long, long)} takes them. What it returns, null included, is the parse's result; a
+     * null is empty to {@code tryParse}.
      */
     T of(long most, long least);
 }

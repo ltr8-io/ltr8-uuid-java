@@ -20,7 +20,7 @@ import io.ltr8.uuid.UuidSyntaxException.Reason;
 
 /**
  * {@link UuidRefusal#throwing()}: the one place the library's exceptions are built, so that their constructors stay
- * out of the public surface and a caller wanting them passes this refusal.
+ * out of the public surface and a caller wanting them binds this refusal.
  */
 final class ThrowingRefusal implements UuidRefusal<Object> {
 

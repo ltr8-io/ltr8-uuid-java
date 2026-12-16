@@ -34,6 +34,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The public surface is exactly the one the project settled, so that nothing is added to it unnoticed. */
@@ -60,19 +61,16 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("Uuids", "UuidSyntaxException", "UuidSyntaxException$Reason", "UuidVariant", "UuidParser",
                 "UuidParser$Builder", "UuidConstraintException", "UuidConstraintException$Constraint", "UuidValue",
-                "UuidRefusal", "UuidRefusal$SyntaxFunction", "UuidRefusal$ConstraintFunction", "UuidReader",
-                "UuidOptionRefusal", "UuidOptionRefusal$Option",
-                "UuidOptionRefusal$Violation"), exported);
+                "UuidRefusal", "UuidRefusal$SyntaxFunction", "UuidRefusal$ConstraintFunction", "UuidOptionRefusal",
+                "UuidOptionRefusal$Option", "UuidOptionRefusal$Violation"), exported);
     }
 
     @Test
     void uuidsHasExactlyTheSettledMembers() {
         assertEquals(Set.of("field NIL", "field MAX", "field OCTET_ORDER", "parse(CharSequence)",
-                "parse(CharSequence,int,int)", "parse(CharSequence,UuidValue,UuidRefusal)",
-                "parse(CharSequence,int,int,UuidValue,UuidRefusal)", "tryParse(CharSequence)",
-                "tryParse(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)",
-                "parse(byte[],int,int)", "parse(byte[],int,int,UuidValue,UuidRefusal)", "tryParse(byte[],int,int)",
-                "isValid(byte[],int,int)", "parser()", "writeText(long,long,byte[],int)",
+                "parse(CharSequence,int,int)", "tryParse(CharSequence)", "tryParse(CharSequence,int,int)",
+                "isValid(CharSequence)", "isValid(CharSequence,int,int)", "parse(byte[],int,int)",
+                "tryParse(byte[],int,int)", "isValid(byte[],int,int)", "parser()", "writeText(long,long,byte[],int)",
                 "writeText(long,long,StringBuilder)", "ofBytes(byte[])", "ofBytes(byte[],int)", "toBytes(UUID)",
                 "toBytes(UUID,byte[],int)", "variant(UUID)", "version(UUID)", "unixMillis(UUID)",
                 "timestampField(UUID)", "timestampInstant(UUID)"), publicMembers(Uuids.class));
@@ -81,19 +79,40 @@ class PublicSurfaceTest {
     @Test
     void theParserHasExactlyTheSettledMembers() {
         assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
-                "parse(CharSequence,UuidValue,UuidRefusal)", "parse(CharSequence,int,int,UuidValue,UuidRefusal)",
-                "reader(UuidValue,UuidRefusal)", "tryParse(CharSequence)", "tryParse(CharSequence,int,int)",
-                "isValid(CharSequence)", "isValid(CharSequence,int,int)", "parse(byte[],int,int)",
-                "parse(byte[],int,int,UuidValue,UuidRefusal)", "tryParse(byte[],int,int)", "isValid(byte[],int,int)",
-                "violation(UUID)", "variants()", "versions()"), publicMembers(UuidParser.class));
+                "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "isValid(CharSequence)",
+                "isValid(CharSequence,int,int)", "parse(byte[],int,int)", "tryParse(byte[],int,int)",
+                "isValid(byte[],int,int)", "violation(UUID)", "variants()", "versions()"),
+                publicMembers(UuidParser.class));
         assertEquals(Set.of("variants(Collection)", "variants(UuidVariant[])", "versions(Collection)",
-                "versions(long[])", "validate(UuidOptionRefusal)", "build()"), publicMembers(UuidParser.Builder.class));
+                "versions(long[])", "reading(UuidValue,UuidRefusal)", "validate(UuidOptionRefusal)", "build()"),
+                publicMembers(UuidParser.Builder.class));
+    }
+
+    /**
+     * The builder is the one place the two functions are given: no read takes one, and no reader binds them, so a
+     * parser is bound once and a call captures nothing.
+     */
+    @Test
+    void noReadTakesAFunctionAndNoReaderBindsThem() {
+        for (Class<?> type : List.of(Uuids.class, UuidParser.class)) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (Modifier.isPublic(method.getModifiers())) {
+                    for (Class<?> parameter : method.getParameterTypes()) {
+                        assertFalse(parameter == UuidValue.class || parameter == UuidRefusal.class, method::toString);
+                    }
+                }
+            }
+        }
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.uuid.UuidReader"));
     }
 
     @Test
     void theFunctionsAreAValueOfTwoHalvesAndARefusalOfTwoKinds() {
         assertEquals(Set.of("of(long,long)"), publicMembers(UuidValue.class));
         assertTrue(UuidValue.class.isAnnotationPresent(FunctionalInterface.class));
+        for (Method method : UuidValue.class.getMethods()) {
+            assertFalse(method.isDefault(), method::toString);
+        }
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
                 "constraint(CharSequence,int,int,Constraint,long,long)", "throwing()",
                 "of(SyntaxFunction,ConstraintFunction)"), publicMembers(UuidRefusal.class));
@@ -110,8 +129,6 @@ class PublicSurfaceTest {
                 publicMembers(UuidRefusal.ConstraintFunction.class));
         assertTrue(UuidRefusal.SyntaxFunction.class.isAnnotationPresent(FunctionalInterface.class));
         assertTrue(UuidRefusal.ConstraintFunction.class.isAnnotationPresent(FunctionalInterface.class));
-        assertEquals(Set.of("read(CharSequence)", "read(CharSequence,int,int)", "read(byte[],int,int)", "parser()"),
-                publicMembers(UuidReader.class));
     }
 
     @Test
@@ -129,9 +146,9 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theParserItsReaderItsBuilderAndTheExceptionsCannotBeMadeOutsideThePackage() {
+    void theParserItsBuilderAndTheExceptionsCannotBeMadeOutsideThePackage() {
         for (Class<?> type : List.of(UuidParser.class, UuidParser.Builder.class, UuidConstraintException.class,
-                UuidSyntaxException.class, UuidReader.class)) {
+                UuidSyntaxException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -211,7 +228,7 @@ class PublicSurfaceTest {
     @Test
     void thePublicClassesAreFinal() {
         for (Class<?> type : List.of(Uuids.class, UuidSyntaxException.class, UuidParser.class, UuidParser.Builder.class,
-                UuidConstraintException.class, UuidReader.class)) {
+                UuidConstraintException.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
     }

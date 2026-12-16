@@ -13,8 +13,9 @@ the caller's buffer; `toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER
 family; `version` reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read
 the time of versions 1, 6 and 7. `UuidParser`, built by `Uuids.parser()`, admits only the variants and versions it is
 given, and refuses the rest with `UuidConstraintException`; its builder's `validate` reports every violation of its
-options to the caller's `UuidOptionRefusal`. A parse can take the caller's `UuidValue` and `UuidRefusal`, which decide
-what is built and what a refusal answers, per call or bound once in a `UuidReader`. `UuidVariant` names the four
+options to the caller's `UuidOptionRefusal`. The parser is generic in what a parse returns, and its builder binds
+the caller's `UuidValue` and `UuidRefusal`, which decide what is built and what a refusal answers (`reading`); a
+parser takes them nowhere else. `UuidVariant` names the four
 variant ranges, and `UuidSyntaxException`, with its `Reason`, is thrown for text that is not of the form. The scope is
 parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
 any is a change of scope that starts at the hub.
@@ -177,9 +178,10 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `theVariantIsReadFromTheFirstDigitOfTheFourthGroup` and of `theVariantIgnoresEveryOtherBit`, and
   `nilIsOfTheNcsCompatibleVariant`).
 - The public types and their public members are exactly those `PublicSurfaceTest` lists; `Uuids` has static members
-  alone and a private constructor, and the parser, its builder, its reader and the exceptions have no public or
-  protected constructor. The module `io.ltr8.uuid` exports the one package of that name and requires `java.base`
-  and `io.ltr8.unicode.units` alone, neither transitively
+  alone and a private constructor, and the parser, its builder and the exceptions have no public or protected
+  constructor. No public method of `Uuids` or `UuidParser` takes a `UuidValue` or a `UuidRefusal`, and there is no
+  reader type (`PublicSurfaceTest.noReadTakesAFunctionAndNoReaderBindsThem`). The module `io.ltr8.uuid` exports the
+  one package of that name and requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively
   (`PublicSurfaceTest.theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone`).
 - `parse` takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
   `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
@@ -238,6 +240,16 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   built; what a refusal returns is the result and is not judged again (`CallerFunctionsTest`
   `eachFunctionReceivesWhatTheExceptionCarries`, `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and
   over octets, and `aRefusalsReturnIsTheResultAndIsNotJudged`).
+- **`tryParse` makes its value with the parser's value function and never calls its refusal**, which might throw;
+  `isValid` and `violation` call neither. The function `tryParse` hands the scan is made once, when the parser is
+  built, so a call captures nothing (`CallerFunctionsTest`
+  `tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal` and
+  `theFormsThatStateAVerdictConsultNoCallersFunction`, `UuidParseAllocationTest`).
+- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
+  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked
+  (`CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`). The default pair is given by `Uuids.parser()`,
+  not held in a static field of `UuidParser`: `ANY` is built while that class is initialised, before a field declared
+  after it is set.
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).

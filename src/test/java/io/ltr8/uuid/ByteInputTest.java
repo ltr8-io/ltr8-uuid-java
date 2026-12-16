@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 class ByteInputTest {
 
     private static final String V1 = "c232ab00-9414-11ec-b3c8-9f6bdeced846";
-    private static final UuidParser V7_ONLY = Uuids.parser().versions(7).build();
+    private static final UuidParser<UUID> V7_ONLY = Uuids.parser().versions(7).build();
 
     @ParameterizedTest
     @MethodSource("io.ltr8.uuid.CharSequenceInputTest#texts")
@@ -46,8 +46,7 @@ class ByteInputTest {
         int to = from + text.getBytes(StandardCharsets.UTF_8).length;
         String expected = outcome(() -> Uuids.parse(text), 0);
         assertEquals(expected, outcome(() -> Uuids.parse(buffer, from, to), -from));
-        UuidReader<UUID> reader = V7_ONLY.reader(UUID::new, UuidRefusal.throwing());
-        assertEquals(outcome(() -> V7_ONLY.parse(text), 0), outcome(() -> reader.read(buffer, from, to), -from));
+        assertEquals(outcome(() -> V7_ONLY.parse(text), 0), outcome(() -> V7_ONLY.parse(buffer, from, to), -from));
         assertEquals(!expected.startsWith("syntax"), Uuids.isValid(buffer, from, to));
         assertEquals(!expected.startsWith("syntax"), Uuids.tryParse(buffer, from, to).isPresent());
     }
@@ -72,7 +71,7 @@ class ByteInputTest {
         }, (text, from, to, constraint, most, least) -> {
             throw new AssertionError(constraint);
         });
-        assertEquals(Uuids.NIL, Uuids.parse(buffer, 3, buffer.length - 1, UUID::new, recording));
+        assertEquals(Uuids.NIL, Uuids.parser().reading(UUID::new, recording).build().parse(buffer, 3, buffer.length - 1));
         assertEquals(List.of(buffer.length + " c232ab00-\u00c3\u00a9414-11ec-b3c8-\u00c3\u00a9f6bdeced846 "
                 + Reason.DIGIT + " 12 195 true"), calls);
     }
@@ -94,7 +93,7 @@ class ByteInputTest {
                 return Uuids.MAX;
             }
         };
-        assertEquals(Uuids.MAX, V7_ONLY.reader(UUID::new, recording).read(buffer, 1, 37));
+        assertEquals(Uuids.MAX, Uuids.parser().versions(7).reading(UUID::new, recording).build().parse(buffer, 1, 37));
         assertEquals(List.of(V1 + " " + Constraint.VERSIONS + " " + v1), calls);
         assertEquals(Constraint.VERSIONS,
                 assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(buffer, 1, 37)).constraint());
