@@ -116,10 +116,10 @@ timeOrdered.parse("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");                // a U
 timeOrdered.tryParse("919108f7-52d1-4320-9bac-f847db4148a8");             // Optional.empty(): version 4
 ```
 
-`UuidParser.ANY` is the parser with no option set. An option set is the set it holds: an unset `variants` or
-`versions` admits every UUID, and an empty one admits none, so no parser is built with it. A refusal names the option
-that refused: `variants` first, then `versions`, which refuses a UUID of a variant other than `IETF`, that variant
-alone having a version. A parser is immutable and safe to share between threads.
+`UuidParser.ANY` is the parser with no option set. An option set is the set it holds: an unset `variants` or `versions`
+admits every UUID, and an empty one admits none, so no parser is built with it. A refusal names the option that refused:
+`variants` first, then `versions`, which refuses a UUID of a variant other than `IETF`, that variant alone having a
+version. A parser is immutable, and safe to share between threads where its two functions are, as the library's own are.
 
 Options no parser can be built with are judged without building: `validate` calls the caller's `UuidOptionRefusal`
 once for each violation, with the option, what is wrong with it, the other option where two conflict, and the
