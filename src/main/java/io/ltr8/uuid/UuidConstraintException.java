@@ -25,8 +25,6 @@ package io.ltr8.uuid;
  */
 public final class UuidConstraintException extends UuidParserException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * The option that refused the UUID, in the order a parser judges them. A minor version may add a constraint; a
      * caller that matches every constraint keeps a default arm. A new kind of refusal, a new subtype of

@@ -95,6 +95,8 @@ try {
 }
 ```
 
+Refusals are not meant to be serialized; no serialized form is kept between versions.
+
 Text is a `CharSequence`, read whole or over a range `[from, to)` of a larger one, or ASCII or UTF-8 octets, read over
 a range `[from, to)` of a `byte[]`. Every index is into the caller's own buffer. Over octets an index counts octets;
 every one before the refused character is ASCII, so it counts characters too.

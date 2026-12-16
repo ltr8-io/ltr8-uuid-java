@@ -5,6 +5,11 @@ this port's own.
 
 ## Unreleased
 
+**What changes** (ltr8-io/ltr8-io-standards#77):
+
+- **No refusal declares a `serialVersionUID`.** Refusals are not meant to be serialized; no serialized form is kept
+  between versions.
+
 **What is added** (ltr8-io/ltr8-uuid#45):
 
 - **`UuidParserException`, a sealed base of every refusal of a parse.** It extends `IllegalArgumentException` and

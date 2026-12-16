@@ -34,11 +34,11 @@ package io.ltr8.uuid;
  *
  * <p>A minor version may add a kind, a new permitted subtype, and that is a change a caller sees: it breaks a switch
  * with no {@code default}, which no longer compiles until the kind is matched.
+ *
+ * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
 public sealed abstract class UuidParserException extends IllegalArgumentException
         permits UuidSyntaxException, UuidConstraintException {
-
-    private static final long serialVersionUID = 1L;
 
     UuidParserException(String message) {
         super(message);
