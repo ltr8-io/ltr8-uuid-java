@@ -30,9 +30,9 @@ import java.util.function.LongSupplier;
  *
  * <p><b>Run in the interpreter</b> ({@code -Xint}, the build's {@code parseAllocation} task), which allocates
  * exactly what the bytecode does, the same on every run. Compiled code only allocates less: C2 removes an object it
- * proves unneeded, at one call site and not another, so a compiled figure moves with what was inlined, and a call held
- * exactly here can allocate less than its reference under the JIT. The first calls are not counted: they link the call
- * sites and initialise the classes, once per JVM.
+ * proves unneeded, at one call site and not another, so a compiled figure moves with what was inlined, and a call can
+ * allocate less than its reference under the JIT. The first calls are not counted: they link the call sites and
+ * initialise the classes, once per JVM.
  *
  * <p><b>Beyond the value</b> is a difference: the bytes of the call less the bytes of building the same value
  * directly, by its constructor or factory over fresh copies of the same strings, measured the same way. What is left
@@ -92,7 +92,11 @@ final class AllocationProbe {
         return below + 1 == depth ? measure.getAsLong() : fromDepth(depth, measure);
     }
 
-    /** The claims of one test, each measured, printed and asserted as it is made, each exactly. */
+    /**
+     * The claims of one test, each measured, printed and asserted as it is made. A figure is a ceiling, and a call
+     * fails only by allocating more: a figure guards against a regression, and a JDK that allocates less has made
+     * none. A call held to allocate nothing is held to zero.
+     */
     static final class Ledger {
 
         /** Prints the heading the rows that follow are read under. */
@@ -115,11 +119,11 @@ final class AllocationProbe {
         }
 
         /**
-         * A throwing form's refusal, {@code expected} bytes: the exception, its message and its stack trace, the
-         * last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep. The row
+         * A throwing form's refusal, at most {@code ceiling} bytes: the exception, its message and its stack trace,
+         * the last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep. The row
          * reports the depth of the frame that calls the entry point, taken on the first call, which is not counted.
          */
-        void throwsExactly(String entry, Class<? extends RuntimeException> refusal, Runnable call, long expected) {
+        void throwsAtMost(String entry, Class<? extends RuntimeException> refusal, Runnable call, long ceiling) {
             assertThrows(refusal, call::run, entry);
             int[] callerDepth = new int[1];
             Runnable caught = () -> {
@@ -135,7 +139,7 @@ final class AllocationProbe {
             long total = fromDepth(CALLER_DEPTH, () -> bytesPerCall(caught));
             System.out.printf("%-72s %6d %6s %6d%n", entry + " [caller " + callerDepth[0] + " frames deep]", total,
                     "-", total);
-            assertEquals(expected, total, entry + ": bytes");
+            assertAtMost(ceiling, total, entry + ": bytes");
         }
 
         private long beyond(String entry, Runnable call, Runnable value) {
@@ -149,6 +153,10 @@ final class AllocationProbe {
             long total = bytesPerCall(call);
             System.out.printf("%-72s %6d %6s %6d%n", entry, total, "-", total);
             return total;
+        }
+
+        private static void assertAtMost(long ceiling, long measured, String what) {
+            assertTrue(measured <= ceiling, what + ": " + measured + ", more than " + ceiling);
         }
     }
 }

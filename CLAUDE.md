@@ -214,8 +214,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
   the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
-  each is held exactly, against the same objects built by the test, and a thrown refusal exactly to the README's
-  figure (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). The
+  each is held exactly, against the same objects built by the test, and a thrown refusal to the README's figure as a
+  ceiling, since a figure guards against a regression and a JDK that allocates less has made none
+  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). The
   figures are of one object layout, which `parseAllocation` sets, since JDK 27's default is compact object headers and
   24 takes the flag only as experimental; and a thrown refusal's of a stack made up to a fixed depth
   (`AllocationProbe.CALLER_DEPTH`), since its stack trace grows with the caller's and the runner's differs. A
