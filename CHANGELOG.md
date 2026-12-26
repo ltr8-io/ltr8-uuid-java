@@ -32,6 +32,14 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release.
     `versions(long...)`;
   - a value function that returns null makes every read through it throw a `NullPointerException`, `tryReadValue`
     too, where `readValue` returned null and `tryReadValue` answered empty.
+- The refusals are handed text, and no value:
+  - `ReadRefusal.constraint` is handed the text, its range, the format and the constraint, and no longer the two
+    halves; the text is all of the UUID, and `UuidFormat.STANDARD.readUuid` of it makes it;
+  - `WriteRefusal` has two methods, `syntax` and `constraint`, each handed the text of what was written. A write of a
+    `String` hands the caller's own text; a write of a `UUID` or of its halves hands the library's spelling of it,
+    its lower-case text, made only when the refusal is to be called. The two `constraint` methods of the halves are
+    one;
+  - `isWritable(CharSequence)` is true exactly where a write of the text would succeed.
 
 ## 1.0.0 - 2026-12-17
 

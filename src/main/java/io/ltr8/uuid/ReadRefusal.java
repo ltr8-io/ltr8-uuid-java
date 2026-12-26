@@ -26,9 +26,11 @@ import io.ltr8.uuid.UuidSyntaxException.Reason;
  * called only where a read refuses, and never by a {@code tryRead} or {@link UuidFormat#isValid}. Both methods are
  * required, with no default, so that a refusal answers each kind itself.
  *
- * <p>Over octets it is handed a view of the array whose every character is the octet of its value, so that a range
- * and an index into it are a range and an index into the array. The sequence must not be retained past the call. An
- * answer of null is thrown, and so is a {@link NullPointerException}.
+ * <p>A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller
+ * may know its call by it. A read of octets hands a view of the caller's array, made for the refusal, whose every
+ * character is the octet of its value, so that a range and an index into it are a range and an index into the array.
+ * The sequence must not be retained past the call. An answer of null is thrown, and so is a
+ * {@link NullPointerException}.
  */
 public interface ReadRefusal {
 
@@ -44,15 +46,14 @@ public interface ReadRefusal {
 
     /**
      * The exception for a UUID the format's options refuse: the text over {@code [from, to)} of {@code text} is a
-     * UUID's form, and the UUID it names, whose halves are {@code most} and {@code least} as
-     * {@link java.util.UUID#UUID(long, long)} takes them, breaks {@code constraint}, the first option in judging order
-     * it breaks.
+     * UUID's form, and the UUID it names breaks {@code constraint}, the first option in judging order it breaks. The
+     * text is all of the UUID: its version is the digit at {@code from + 14}, its variant read from the one at
+     * {@code from + 19}, and {@code UuidFormat.STANDARD.readUuid(text, from, to)} makes it.
      *
      * @param format the format whose read refused it, whose {@link UuidFormat#variants()} and
      *        {@link UuidFormat#versions()} say what it admits
      */
-    RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint,
-            long most, long least);
+    RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint);
 
     /**
      * The refusal a format reads with where it is given none: a {@link UuidSyntaxException} for text not of the form

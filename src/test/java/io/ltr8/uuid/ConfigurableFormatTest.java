@@ -230,7 +230,10 @@ class ConfigurableFormatTest {
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions((List<Long>) null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions((long[]) null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions(Arrays.asList(4L, null)));
-        assertEquals("uuid", assertThrows(NullPointerException.class, () -> IETF.isWritable(null)).getMessage());
+        assertEquals("uuid", assertThrows(NullPointerException.class, () -> IETF.isWritable((UUID) null))
+                .getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.isWritable((CharSequence) null))
+                .getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.readUuid(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.tryReadUuid(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.isValid(null)).getMessage());

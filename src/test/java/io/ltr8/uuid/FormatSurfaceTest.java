@@ -53,6 +53,7 @@ class FormatSurfaceTest {
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "isValid(byte[],int,int)",
                 "write(StringBuilder,UUID)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
                 "write(byte[],int,UUID)", "write(byte[],int,long,long)", "isWritable(UUID)", "isWritable(long,long)",
+                "isWritable(CharSequence)",
                 "variants()", "versions()"), PublicSurfaceTest.publicMembers(UuidFormat.class));
         assertEquals(Set.of("variants(Collection)", "variants(UuidVariant[])", "versions(Collection)",
                 "versions(long[])", "readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
@@ -80,10 +81,9 @@ class FormatSurfaceTest {
     @Test
     void theRefusalsAnswerAnExceptionAndHaveNoDefault() {
         assertEquals(Set.of("syntax(CharSequence,int,int,UuidFormat,Reason,int)",
-                "constraint(CharSequence,int,int,UuidFormat,Constraint,long,long)", "throwing()"),
+                "constraint(CharSequence,int,int,UuidFormat,Constraint)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)",
-                "constraint(CharSequence,UuidFormat,Constraint,long,long)", "constraint(long,long,UuidFormat,Constraint)",
+        assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)", "constraint(CharSequence,UuidFormat,Constraint)",
                 "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : new Class<?>[] {ReadRefusal.class, WriteRefusal.class}) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));
@@ -99,9 +99,10 @@ class FormatSurfaceTest {
     /**
      * Each host type has one read and one write in each plain shape a tie finds by signature, {@code (CharSequence)T},
      * {@code (CharSequence,int,int)T} and {@code (StringBuilder,T)void}: a {@code UUID} and a {@code String}, and no
-     * other type has a write. A tie that finds a read by its erased shape alone also finds {@code isValid} as a read
-     * of {@code boolean}, and both {@code tryReadUuid} and {@code tryReadString} as a read of {@code Optional}; none of
-     * those has a write, so a tie that needs both binds neither.
+     * other type has a write. A tie that finds a read by its erased shape alone also finds {@code isValid} and
+     * {@code isWritable} of a text as two reads of {@code boolean}, and both {@code tryReadUuid} and
+     * {@code tryReadString} as a read of {@code Optional}; none of those has a write, so a tie that needs both binds
+     * neither. {@code isWritable} has no ranged form, since the write of a text takes none.
      */
     @Test
     void eachHostTypeHasOneReadAndOneWriteInEachPlainShape() {
@@ -122,13 +123,12 @@ class FormatSurfaceTest {
                 written.computeIfAbsent(parameters[1], type -> new ArrayList<>()).add(method.getName());
             }
         }
-        Map<Class<?>, List<String>> reads = Map.of(UUID.class, List.of("readUuid"), String.class,
-                List.of("readString"), boolean.class, List.of("isValid"), Optional.class, List.of("tryReadString",
-                "tryReadUuid"));
-        for (Map<Class<?>, List<String>> shape : List.of(whole, ranged)) {
-            shape.values().forEach(names -> names.sort(null));
-            assertEquals(reads, shape);
-        }
+        whole.values().forEach(names -> names.sort(null));
+        ranged.values().forEach(names -> names.sort(null));
+        assertEquals(Map.of(UUID.class, List.of("readUuid"), String.class, List.of("readString"), boolean.class,
+                List.of("isValid", "isWritable"), Optional.class, List.of("tryReadString", "tryReadUuid")), whole);
+        assertEquals(Map.of(UUID.class, List.of("readUuid"), String.class, List.of("readString"), boolean.class,
+                List.of("isValid"), Optional.class, List.of("tryReadString", "tryReadUuid")), ranged);
         assertEquals(Map.of(UUID.class, List.of("write"), String.class, List.of("write")), written);
     }
 

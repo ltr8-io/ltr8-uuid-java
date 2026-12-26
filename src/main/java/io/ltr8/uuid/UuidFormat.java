@@ -331,7 +331,7 @@ public final class UuidFormat {
         Objects.requireNonNull(sink, "sink");
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(most, least, this, broken);
+            throw writeRefusal.constraint(new Spelled(most, least), this, broken);
         }
         int at = sink.length();
         // Set in place rather than appended one at a time: each append checks the capacity again.
@@ -392,7 +392,7 @@ public final class UuidFormat {
         Objects.checkFromIndexSize(offset, LENGTH, Objects.requireNonNull(destination, "destination").length);
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(most, least, this, broken);
+            throw writeRefusal.constraint(new Spelled(most, least), this, broken);
         }
         int at = writeDigits(most >>> 32, 8, destination, offset);
         destination[at] = '-';
@@ -439,6 +439,17 @@ public final class UuidFormat {
     /** Whether a write of the UUID of halves {@code most} and {@code least} would succeed, as {@link #isWritable(UUID)}. */
     public boolean isWritable(long most, long least) {
         return judge(most, least) == null;
+    }
+
+    /**
+     * Whether a write of {@code text}, {@link #write(StringBuilder, String)}, would succeed: true exactly where
+     * {@link #isValid(CharSequence)} is, since a text is written where it is read. No refusal is called, and no
+     * exception made.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isWritable(CharSequence text) {
+        return isValid(text);
     }
 
     // The options.
@@ -498,7 +509,7 @@ public final class UuidFormat {
                     return made(value, most, least);
                 }
                 return mode == QUIET ? REFUSED
-                        : refused(new Octets(text), from, to, broken, most, least, mode);
+                        : refused(new Octets(text), from, to, broken, mode);
             }
         }
         return mode == QUIET ? REFUSED : scan(new Octets(text), from, to, value, mode);
@@ -509,7 +520,7 @@ public final class UuidFormat {
         if (broken == null) {
             return made(value, most, least);
         }
-        return mode == QUIET ? REFUSED : refused(text, from, to, broken, most, least, mode);
+        return mode == QUIET ? REFUSED : refused(text, from, to, broken, mode);
     }
 
     /** What the value function makes, which is never null, so that no answer of a read is null or taken for a refusal. */
@@ -517,9 +528,9 @@ public final class UuidFormat {
         return Objects.requireNonNull(value.of(most, least), "value returned null");
     }
 
-    private Object refused(CharSequence text, int from, int to, Constraint broken, long most, long least, int mode) {
-        throw mode == READ ? readRefusal.constraint(text, from, to, this, broken, most, least)
-                : writeRefusal.constraint(text, this, broken, most, least);
+    private Object refused(CharSequence text, int from, int to, Constraint broken, int mode) {
+        throw mode == READ ? readRefusal.constraint(text, from, to, this, broken)
+                : writeRefusal.constraint(text, this, broken);
     }
 
     private RuntimeException refused(CharSequence text, int from, int to, Reason reason, int index, int mode) {
@@ -664,6 +675,53 @@ public final class UuidFormat {
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> optional(Object answer) {
         return answer == REFUSED ? Optional.empty() : Optional.of((T) answer);
+    }
+
+    /**
+     * The text a write of the UUID of these halves would write, spelled for a write's refusal: RFC 9562's form in lower
+     * case, read from the halves one character at a time, so that nothing but this view is made where a refusal does
+     * not ask for a {@code String}.
+     */
+    private static final class Spelled implements CharSequence {
+
+        private final long most;
+        private final long least;
+
+        Spelled(long most, long least) {
+            this.most = most;
+            this.least = least;
+        }
+
+        @Override
+        public int length() {
+            return LENGTH;
+        }
+
+        @Override
+        public char charAt(int index) {
+            Objects.checkIndex(index, LENGTH);
+            if (index == 8 || index == 13 || index == 18 || index == 23) {
+                return '-';
+            }
+            // The digit's place among the 32, and its nibble's shift within its half.
+            int digit = index - (index > 23 ? 4 : index > 18 ? 3 : index > 13 ? 2 : index > 8 ? 1 : 0);
+            long half = digit < 16 ? most : least;
+            return (char) DIGITS[(int) (half >>> (60 - 4 * (digit & 15))) & 0xF];
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return toString().substring(start, end);
+        }
+
+        @Override
+        public String toString() {
+            StringBuilder text = new StringBuilder(LENGTH);
+            for (int i = 0; i < LENGTH; i++) {
+                text.append(charAt(i));
+            }
+            return text.toString();
+        }
     }
 
     /**

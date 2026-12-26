@@ -236,10 +236,13 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   is not alike, since it writes one U+FFFD for the three octets of an encoded surrogate, `ED A0 80`
   (`RefusalMessageTest.theLengthCountsTheCharactersInCodePoints`).
 - **A refusal of a format answers the exception to throw, and never a value**, and the format throws what it answers,
-  the same instance; every method of `ReadRefusal` and `WriteRefusal` is required, and is handed what was read or
-  written, then the format that refused, then why (`FormatSurfaceTest`,
+  the same instance; every method of `ReadRefusal` and `WriteRefusal` is required, and is handed the text of what was
+  read or written, then the format that refused, then why, and no value (`FormatSurfaceTest`,
   `CallerFunctionsTest.aRefusalsAnswerIsWhatTheReadThrows`, `FormatTest`
-  `theWriteRefusalIsHandedWhatWasWrittenThenTheFormatAndItsAnswerIsThrown`).
+  `theWriteRefusalIsHandedWhatWasWrittenAsTextThenTheFormatAndItsAnswerIsThrown`). A read's refusal is handed the very
+  sequence the read was given (`FormatTest.aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven`); a refused write of
+  a value hands the library's spelling of it, its lower-case text, made only then
+  (`FormatTest.theSpellingOfARefusedUuidIsItsLowerCaseText`, `UuidParseAllocationTest`).
 - A value function may not return null: every read through it throws a `NullPointerException` then, `tryReadValue`
   too, so that no read answers null (`CallerFunctionsTest`
   `aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal`).
@@ -254,10 +257,10 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
   order, a conflict only between two lists that each hold something, since an empty one is reported as `EMPTY`; and
   `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
-- The read refusal receives what the exception carries, and a constraint refusal the UUID's halves besides, which no
-  exception holds; the options are judged before the value function is called, so a refused UUID is never built
-  (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
-  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets).
+- The read refusal receives what the exception carries, and the text, which no exception holds; the options are
+  judged before the value function is called, so a refused UUID is never built (`CallerFunctionsTest`
+  `eachFunctionReceivesWhatTheExceptionCarries`, `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and
+  over octets).
 - **`tryReadValue` makes its value with the caller's value function and never calls the refusal**, which might throw;
   `isValid` and `isWritable` call neither (`CallerFunctionsTest`
   `tryReadValueMakesItsValueWithTheFunctionAndNeverCallsTheRefusal` and

@@ -288,7 +288,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
             got = constraint;
             return ANSWER;
         }

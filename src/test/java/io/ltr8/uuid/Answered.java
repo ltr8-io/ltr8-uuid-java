@@ -17,6 +17,7 @@ package io.ltr8.uuid;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -60,7 +61,10 @@ final class Answered extends RuntimeException {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint broken, long most, long least) {
+                    Constraint broken) {
+                UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+                long most = refused.getMostSignificantBits();
+                long least = refused.getLeastSignificantBits();
                 return new Answered(constraint.constraint(text, from, to, broken, most, least));
             }
         };

@@ -191,7 +191,7 @@ class CharSequenceInputTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                UuidConstraintException.Constraint constraint, long most, long least) {
+                UuidConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Answered("constraint " + constraint);
         }

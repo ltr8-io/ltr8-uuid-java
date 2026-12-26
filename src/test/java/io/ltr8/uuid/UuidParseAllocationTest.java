@@ -65,7 +65,7 @@ class UuidParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
             return ANSWER;
         }
     }).writeRefusal(new WriteRefusal() {
@@ -75,19 +75,17 @@ class UuidParseAllocationTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, long most,
-                long least) {
-            return ANSWER;
-        }
-
-        @Override
-        public RuntimeException constraint(long most, long least, UuidFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
             return ANSWER;
         }
     }).build();
 
     /** An object of one reference, as the view of octets a caller's refusal is handed is, so of its size on any JDK. */
     private record View(byte[] octets) {
+    }
+
+    /** An object of two {@code long}s, as the spelling of a refused UUID a write's refusal is handed is. */
+    private record Spelling(long most, long least) {
     }
 
     @BeforeAll
@@ -140,8 +138,10 @@ class UuidParseAllocationTest {
                 () -> refuse(() -> ANSWERED.readUuid(REFUSED_OCTETS, FROM, TO)), view);
         ledger.noneBeyond("answered .readUuid byte[] constraint refused, a held exception",
                 () -> refuse(() -> ANSWERED.readUuid(V1_OCTETS, FROM, TO)), view);
-        ledger.none("answered .write constraint refused, a held exception",
-                () -> refuse(() -> ANSWERED.write(WRITTEN_BUILDER, 0L, 0L)));
+        ledger.noneBeyond("answered .write constraint refused, a held exception, the spelling",
+                () -> refuse(() -> ANSWERED.write(WRITTEN_BUILDER, 0L, 0L)), () -> sink = new Spelling(0L, 0L));
+        ledger.noneBeyond("answered .write byte[] constraint refused, a held exception, the spelling",
+                () -> refuse(() -> ANSWERED.write(WRITTEN, 2, 0L, 0L)), () -> sink = new Spelling(0L, 0L));
         ledger.none("answered .write String refused, a held exception",
                 () -> refuse(() -> ANSWERED.write(WRITTEN_BUILDER, REFUSED)));
         ledger.throwsAtMost("STANDARD .readUuid refused", UuidSyntaxException.class,
@@ -153,7 +153,7 @@ class UuidParseAllocationTest {
         ledger.throwsAtMost("versions(4, 7) .readUuid byte[] constraint refused", UuidConstraintException.class,
                 () -> sink = V4_OR_V7.readUuid(V1_OCTETS, FROM, TO), 2808);
         ledger.throwsAtMost("versions(4, 7) .write constraint refused", UuidConstraintException.class,
-                () -> V4_OR_V7.write(WRITTEN_BUILDER, 0L, 0L), 2792);
+                () -> V4_OR_V7.write(WRITTEN_BUILDER, 0L, 0L), 2792 + 32);
     }
 
     @Test

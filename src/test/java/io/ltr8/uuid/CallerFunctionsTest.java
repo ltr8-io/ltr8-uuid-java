@@ -67,7 +67,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
             throw new AssertionError("constraint refusal called");
         }
     };
@@ -229,6 +229,7 @@ class CallerFunctionsTest {
             assertEquals(admitted, bound.isValid(buffer, 1, text.length() + 1), text);
             assertEquals(admitted, bound.isValid(octets, 1, octets.length - 1), text);
             assertEquals(admitted, bound.tryReadString(text).isPresent(), text);
+            assertEquals(admitted, bound.isWritable(text), text);
             if (UuidFormat.STANDARD.isValid(text)) {
                 UUID uuid = UuidFormat.STANDARD.readUuid(text);
                 assertEquals(format.isWritable(uuid), bound.isWritable(uuid), text);
@@ -396,7 +397,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint, long most, long least) {
+                    Constraint constraint) {
                 why.code = constraint;
                 why.index = -1;
                 return refused;
@@ -444,7 +445,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
             return answer;
         }
     }
@@ -485,7 +486,10 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
+            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            long most = refused.getMostSignificantBits();
+            long least = refused.getLeastSignificantBits();
             texts.add(text);
             calls.add("constraint " + from + " " + to + " " + constraint + " " + most + " " + least);
             return new Answered(marker = CONSTRAINT);

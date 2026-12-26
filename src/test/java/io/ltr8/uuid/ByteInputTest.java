@@ -91,7 +91,10 @@ class ByteInputTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint, long most, long least) {
+                    Constraint constraint) {
+                UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+                long most = refused.getMostSignificantBits();
+                long least = refused.getLeastSignificantBits();
                 calls.add(text.subSequence(from, to) + " " + constraint + " " + new UUID(most, least));
                 return new Answered(Uuids.MAX);
             }

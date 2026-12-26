@@ -251,7 +251,10 @@ class ExactFormOracleTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint, long most, long least) {
+                Constraint constraint) {
+            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            long most = refused.getMostSignificantBits();
+            long least = refused.getLeastSignificantBits();
             check(text, from, to);
             return new Answered("constraint " + constraint + " " + most + " " + least);
         }

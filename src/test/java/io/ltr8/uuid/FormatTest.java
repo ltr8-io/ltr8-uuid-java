@@ -139,6 +139,7 @@ class FormatTest {
                 Optional<UUID> answered = format.tryReadUuid(text);
                 Optional<String> asGiven = format.tryReadString(text);
                 assertEquals(answered.isPresent(), asGiven.isPresent(), text::toString);
+                assertEquals(answered.isPresent(), format.isWritable(text), text::toString);
                 if (answered.isEmpty()) {
                     assertThrows(UuidConstraintException.class, () -> format.write(new StringBuilder(),
                             text.toString()), text::toString);
@@ -159,6 +160,12 @@ class FormatTest {
             }
         }
         assertTrue(read > 4000, "every format read some: " + read);
+        for (String refused : List.of("", "x", V4 + " ", "{" + V4 + "}", V4.replace('-', '_'))) {
+            for (UuidFormat format : FORMATS) {
+                assertFalse(format.isWritable(refused), refused);
+                assertThrows(UuidSyntaxException.class, () -> format.write(new StringBuilder(), refused), refused);
+            }
+        }
     }
 
     @Test
@@ -213,43 +220,129 @@ class FormatTest {
         }
     }
 
+    /**
+     * A write's refusal is handed the text of what it was asked to write, then the format, then why: a {@code String}'s
+     * own text, the same reference, and for a {@code UUID} or its halves the library's spelling, the text the write
+     * would have written, in lower case whatever case the UUID was read in.
+     */
     @Test
-    void theWriteRefusalIsHandedWhatWasWrittenThenTheFormatAndItsAnswerIsThrown() {
+    void theWriteRefusalIsHandedWhatWasWrittenAsTextThenTheFormatAndItsAnswerIsThrown() {
         List<Object> handed = new ArrayList<>();
+        List<CharSequence> texts = new ArrayList<>();
         RuntimeException answer = new IllegalStateException("the caller's");
         UuidFormat format = UuidFormat.builder().versions(7).writeRefusal(new WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, UuidFormat refusing, Reason reason, int index) {
-                handed.add(List.of(text, refusing, reason, index));
+                texts.add(text);
+                handed.add(List.of(text.toString(), refusing, reason, index));
                 return answer;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UuidFormat refusing, Constraint constraint,
-                    long most, long least) {
-                handed.add(List.of(text, refusing, constraint, new UUID(most, least)));
-                return answer;
-            }
-
-            @Override
-            public RuntimeException constraint(long most, long least, UuidFormat refusing, Constraint constraint) {
-                handed.add(List.of(new UUID(most, least), refusing, constraint));
+            public RuntimeException constraint(CharSequence text, UuidFormat refusing, Constraint constraint) {
+                texts.add(text);
+                handed.add(List.of(text.toString(), refusing, constraint));
                 return answer;
             }
         }).build();
         StringBuilder sink = new StringBuilder();
-        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, "x" + V7)));
-        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, V4)));
-        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, UUID.fromString(V1))));
+        String notOne = "x" + V7;
+        String upper = V4.toUpperCase(Locale.ROOT);
+        UUID v1 = UUID.fromString(V1);
+        UUID ncs = UUID.fromString(NCS);
+        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, notOne)));
+        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, upper)));
+        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, v1)));
+        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink,
+                v1.getMostSignificantBits(), v1.getLeastSignificantBits())));
+        assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(new byte[36], 0, ncs)));
         assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(new byte[36], 0,
-                UUID.fromString(NCS))));
-        assertEquals(List.of(List.of("x" + V7, format, Reason.DIGIT, 0),
-                List.of(V4, format, Constraint.VERSIONS, UUID.fromString(V4)),
-                List.of(UUID.fromString(V1), format, Constraint.VERSIONS),
-                List.of(UUID.fromString(NCS), format, Constraint.VERSIONS)), handed);
+                ncs.getMostSignificantBits(), ncs.getLeastSignificantBits())));
+        assertEquals(List.of(List.of(notOne, format, Reason.DIGIT, 0), List.of(upper, format, Constraint.VERSIONS),
+                List.of(V1, format, Constraint.VERSIONS), List.of(V1, format, Constraint.VERSIONS),
+                List.of(NCS, format, Constraint.VERSIONS), List.of(NCS, format, Constraint.VERSIONS)), handed);
+        assertSame(notOne, texts.get(0), "a String's own text");
+        assertSame(upper, texts.get(1), "a String's own text, in the case it was given");
         assertEquals("", sink.toString());
         format.write(sink, V7.toUpperCase(Locale.ROOT));
         assertEquals(V7.toUpperCase(Locale.ROOT), sink.toString());
+    }
+
+    /** The spelling of a refused UUID is its text in lower case, character by character, as a sequence of 36. */
+    @Test
+    void theSpellingOfARefusedUuidIsItsLowerCaseText() {
+        List<CharSequence> spelled = new ArrayList<>();
+        UuidFormat refusesAll = UuidFormat.builder().variants(UuidVariant.RESERVED_FUTURE).writeRefusal(
+                new WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
+                        throw new AssertionError(reason);
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
+                        spelled.add(text);
+                        return new IllegalStateException();
+                    }
+                }).build();
+        for (UUID uuid : uuids()) {
+            if (refusesAll.isWritable(uuid)) {
+                continue;
+            }
+            spelled.clear();
+            assertThrows(IllegalStateException.class, () -> refusesAll.write(new StringBuilder(), uuid));
+            CharSequence text = spelled.get(0);
+            String expected = uuid.toString();
+            assertEquals(36, text.length());
+            for (int i = 0; i < 36; i++) {
+                assertEquals(expected.charAt(i), text.charAt(i), expected);
+            }
+            assertEquals(expected, text.toString());
+            assertEquals(expected.substring(9, 23), text.subSequence(9, 23).toString());
+            assertThrows(IndexOutOfBoundsException.class, () -> text.charAt(36));
+            assertThrows(IndexOutOfBoundsException.class, () -> text.charAt(-1));
+            assertEquals(uuid, UuidFormat.STANDARD.readUuid(text));
+        }
+    }
+
+    /**
+     * A read's refusal is handed the very sequence the read was given, the same reference, with the range: a
+     * {@code String}, a {@code StringBuilder} and a {@code CharBuffer}, whole and ranged, for each kind of refusal. A read
+     * of octets hands a view of the caller's array, made for the refusal.
+     */
+    @Test
+    void aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven() {
+        List<CharSequence> handed = new ArrayList<>();
+        RuntimeException answer = new IllegalStateException();
+        UuidFormat format = UuidFormat.builder().versions(7).readRefusal(new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat refusing, Reason reason,
+                    int index) {
+                handed.add(text);
+                return answer;
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat refusing,
+                    Constraint constraint) {
+                handed.add(text);
+                return answer;
+            }
+        }).build();
+        for (String refused : List.of("<" + V4 + ">", "<" + V7 + "x>")) {
+            int to = refused.length() - 1;
+            for (CharSequence text : List.of(refused, new StringBuilder(refused), CharBuffer.wrap(refused))) {
+                handed.clear();
+                assertThrows(IllegalStateException.class, () -> format.readUuid(text));
+                assertThrows(IllegalStateException.class, () -> format.readUuid(text, 1, to));
+                assertThrows(IllegalStateException.class, () -> format.readString(text, 1, to));
+                assertThrows(IllegalStateException.class, () -> format.readValue(text, 1, to, Halves::new));
+                assertEquals(4, handed.size());
+                for (CharSequence seen : handed) {
+                    assertSame(text, seen, () -> text.getClass().getSimpleName());
+                }
+            }
+        }
     }
 
     @Test
@@ -266,7 +359,10 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat refusing,
-                    Constraint constraint, long most, long least) {
+                    Constraint constraint) {
+                UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+                long most = refused.getMostSignificantBits();
+                long least = refused.getLeastSignificantBits();
                 handed.add(List.of(text.toString(), from, to, refusing, constraint, new UUID(most, least)));
                 return answer;
             }
@@ -294,7 +390,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint, long most, long least) {
+                    Constraint constraint) {
                 return null;
             }
         }).build();
@@ -312,7 +408,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint, long most, long least) {
+                    Constraint constraint) {
                 throw new AssertionError("constraint refusal called");
             }
         };

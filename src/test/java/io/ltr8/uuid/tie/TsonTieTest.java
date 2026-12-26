@@ -145,8 +145,8 @@ class TsonTieTest {
         }
         assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), long.class));
         assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), CharSequence.class));
-        assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), boolean.class),
-                "isValid has the shape of a read of boolean, and there is no write of one");
+        assertThrows(IllegalStateException.class, () -> tie(configure(ANY), boolean.class),
+                "isValid and isWritable of a text have one shape, a read of boolean");
         assertThrows(IllegalStateException.class, () -> tie(configure(ANY), Optional.class),
                 "tryReadUuid and tryReadString have one erased shape");
     }
@@ -216,9 +216,10 @@ class TsonTieTest {
 
     /**
      * TSON words its own refusals, and quotes the text and names the version found and the one expected: a read refusal
-     * and a write refusal given to the format are handed what that takes, the text and its range or the value's
-     * halves, from which the version is read, and the format, from which the version expected is read back, so that
-     * one refusal serves every format it is given to. A refused read builds the caller's exception alone.
+     * and a write refusal given to the format are handed what that takes, the text, from which the version is read,
+     * the caller's own on a read and the library's spelling of the value on a write, and the format, from which the
+     * version expected is read back, so that one refusal serves every format it is given to. A refused read builds the
+     * caller's exception alone.
      */
     @Test
     void theCallersDiagnosticsComeThroughTheRefusalsItGives() throws Throwable {
@@ -236,10 +237,9 @@ class TsonTieTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint, long most, long least) {
-                OptionalInt actual = Uuids.version(new UUID(most, least));
-                return new AtomException(text.subSequence(from, to) + (actual.isEmpty() ? " has no version"
-                        : " is version " + actual.getAsInt()) + ", expected version " + expected(format));
+                    Constraint constraint) {
+                return new AtomException(text.subSequence(from, to) + found(text, from, to) + ", expected version "
+                        + expected(format));
             }
         }).writeRefusal(new WriteRefusal() {
             @Override
@@ -248,16 +248,9 @@ class TsonTieTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, long most,
-                    long least) {
-                return new AtomException(text + " is version " + Uuids.version(new UUID(most, least)).orElse(-1)
-                        + ", expected version " + expected(format));
-            }
-
-            @Override
-            public RuntimeException constraint(long most, long least, UuidFormat format, Constraint constraint) {
-                return new AtomException("version " + Uuids.version(new UUID(most, least)).orElse(-1)
-                        + ", expected version " + expected(format));
+            public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
+                return new AtomException(text + found(text, 0, text.length()) + ", expected version "
+                        + expected(format));
             }
         }).build();
         Tie tie = tie(format, UUID.class);
@@ -267,9 +260,9 @@ class TsonTieTest {
         assertEquals("x is not a valid UUID", assertThrows(AtomException.class, () -> {
             UUID unused = (UUID) tie.read().invokeExact((CharSequence) "x");
         }).getMessage());
-        assertEquals("version 4, expected version 7", assertThrows(AtomException.class, () -> {
-            tie.write().invokeExact(new StringBuilder(), UUID.fromString(V4));
-        }).getMessage());
+        assertEquals(V4 + " is version 4, expected version 7", assertThrows(AtomException.class, () -> {
+            tie.write().invokeExact(new StringBuilder(), UUID.fromString(V4.toUpperCase(java.util.Locale.ROOT)));
+        }).getMessage(), "the library spells a refused UUID in lower case");
         Tie text = tie(format, String.class);
         assertEquals(V4 + " is version 4, expected version 7", assertThrows(AtomException.class, () -> {
             text.write().invokeExact(new StringBuilder(), V4);
@@ -277,6 +270,12 @@ class TsonTieTest {
         assertEquals("x is not a UUID's text", assertThrows(AtomException.class, () -> {
             text.write().invokeExact(new StringBuilder(), "x");
         }).getMessage());
+    }
+
+    /** The version the UUID of the text names, which the text holds: read by the standard format, which admits it. */
+    private static String found(CharSequence text, int from, int to) {
+        OptionalInt version = Uuids.version(UuidFormat.STANDARD.readUuid(text, from, to));
+        return version.isEmpty() ? " has no version" : " is version " + version.getAsInt();
     }
 
     /** The version a format of one version admits, read back from the format the refusal is handed. */
