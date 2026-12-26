@@ -61,13 +61,13 @@ class CallerFunctionsTest {
     };
     private static final ReadRefusal NOT_CALLED_REFUSAL = new ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             throw new AssertionError("syntax refusal called");
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             throw new AssertionError("constraint refusal called");
         }
     };
@@ -231,7 +231,9 @@ class CallerFunctionsTest {
             assertEquals(admitted, bound.tryReadString(text).isPresent(), text);
             if (UuidFormat.STANDARD.isValid(text)) {
                 UUID uuid = UuidFormat.STANDARD.readUuid(text);
-                assertEquals(format.violation(uuid), bound.violation(uuid), text);
+                assertEquals(format.isWritable(uuid), bound.isWritable(uuid), text);
+                assertEquals(ConfigurableFormatTest.refusedFor(format, uuid), ConfigurableFormatTest.refusedFor(bound,
+                        uuid), text);
             } else {
                 assertEquals(Optional.empty(), bound.tryReadValue(text, NOT_CALLED_VALUE), text);
             }
@@ -239,17 +241,18 @@ class CallerFunctionsTest {
     }
 
     @Test
-    void aValueFunctionReturningNullIsNullToReadValueAndEmptyToTryReadValue() {
+    void aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal() {
         UuidFormat format = any(NOT_CALLED_REFUSAL);
         UuidValue<UUID> nothing = (most, least) -> null;
-        assertNull(format.readValue(V4, nothing));
-        assertNull(format.readValue("{" + V4 + "}", 1, 37, nothing));
-        assertNull(format.readValue(("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII), 1, 37, nothing));
-        assertEquals(Optional.empty(), format.tryReadValue(V4, nothing));
-        assertEquals(Optional.empty(), format.tryReadValue("{" + V4 + "}", 1, 37, nothing));
-        assertEquals(Optional.empty(), format.tryReadValue(("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII), 1, 37,
-                nothing));
+        byte[] octets = ("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII);
+        for (Supplier<Object> read : List.<Supplier<Object>>of(() -> format.readValue(V4, nothing),
+                () -> format.readValue("{" + V4 + "}", 1, 37, nothing), () -> format.readValue(octets, 1, 37, nothing),
+                () -> format.tryReadValue(V4, nothing), () -> format.tryReadValue("{" + V4 + "}", 1, 37, nothing),
+                () -> format.tryReadValue(octets, 1, 37, nothing))) {
+            assertEquals("value returned null", assertThrows(NullPointerException.class, read::get).getMessage());
+        }
         assertTrue(format.isValid(V4));
+        assertEquals(Optional.empty(), format.tryReadValue("x", nothing), "a refused text calls no value function");
     }
 
     /** What a refusal answers is what the read throws, the same instance, whatever the read was given to answer. */
@@ -319,10 +322,10 @@ class CallerFunctionsTest {
         UuidFormat.Builder options = UuidFormat.builder().versions(7);
         UuidFormat v7 = options.build();
         options.versions(4).variants(UuidVariant.IETF).readRefusal(NOT_CALLED_REFUSAL);
-        assertEquals(List.of(7), v7.versions());
-        assertEquals(List.of(), v7.variants());
+        assertEquals(Optional.of(List.of(7L)), v7.versions());
+        assertEquals(Optional.empty(), v7.variants());
         assertThrows(UuidConstraintException.class, () -> v7.readUuid(V4));
-        assertEquals(List.of(4), options.build().versions());
+        assertEquals(Optional.of(List.of(4L)), options.build().versions());
     }
 
     @Test
@@ -384,15 +387,16 @@ class CallerFunctionsTest {
         RuntimeException refused = new IllegalStateException("refused");
         UuidFormat v7 = v7Only(new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 why.code = reason;
                 why.index = index;
                 return refused;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint, long most, long least) {
                 why.code = constraint;
                 why.index = -1;
                 return refused;
@@ -434,13 +438,13 @@ class CallerFunctionsTest {
     private record Held(RuntimeException answer) implements ReadRefusal {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             return answer;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             return answer;
         }
     }
@@ -473,15 +477,15 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             texts.add(text);
             calls.add("syntax " + from + " " + to + " " + reason + " " + index);
             return new Answered(marker = SYNTAX);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             texts.add(text);
             calls.add("constraint " + from + " " + to + " " + constraint + " " + most + " " + least);
             return new Answered(marker = CONSTRAINT);

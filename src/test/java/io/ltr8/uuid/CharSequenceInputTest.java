@@ -183,14 +183,14 @@ class CharSequenceInputTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, UuidSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format,
+                UuidSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Answered("syntax " + reason);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
                 UuidConstraintException.Constraint constraint, long most, long least) {
             check(text, from, to);
             return new Answered("constraint " + constraint);

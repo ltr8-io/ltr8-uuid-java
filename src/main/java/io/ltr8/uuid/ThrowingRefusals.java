@@ -28,14 +28,15 @@ final class ThrowingRefusals {
     static final ReadRefusal READ = new ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
                     ? UuidFormat.codePoints(text, from, to) : 0);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             return new UuidConstraintException(constraint);
         }
     };
@@ -43,13 +44,19 @@ final class ThrowingRefusals {
     static final WriteRefusal WRITE = new WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
                     ? CodePoints.length(text, 0, text.length()) : 0);
         }
 
         @Override
-        public RuntimeException constraint(Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, long most,
+                long least) {
+            return new UuidConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long most, long least, UuidFormat format, Constraint constraint) {
             return new UuidConstraintException(constraint);
         }
     };

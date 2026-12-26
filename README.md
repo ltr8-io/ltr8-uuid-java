@@ -134,7 +134,7 @@ v7.write(out, id);                                                   // 017f22e2
 v7.write(out, most, least);                                          // the halves a value function is handed
 v7.write(out, "017F22E2-79B0-7CC3-98C4-DC0C0C07398F");               // judged as readString judges it, as given
 int end = v7.write(bytes, at, id);                                   // 36 octets at `at`
-v7.violation(id);                                                    // Optional.empty: a write would not refuse
+v7.isWritable(id);                                                   // true: a write would not refuse
 
 end = Uuids.toBytes(id, bytes, end);                                 // the 16 octets at `end`
 UUID again = Uuids.ofBytes(bytes, end - 16);
@@ -142,25 +142,29 @@ UUID again = Uuids.ofBytes(bytes, end - 16);
 
 Each read is named for what it answers: `readUuid`, a `UUID`; `readString`, the text as given; and `readValue`, what
 the caller's `UuidValue` makes of the two halves, given at the read and called once, after the options are judged, and
-never for a text refused. A value function that returns null makes `readValue` return null and `tryReadValue` empty.
+never for a text refused. A value function may not return null: every read through it, `tryReadValue` too, throws a
+`NullPointerException` then, so that no read answers null and a null is never taken for a refusal.
 Each read takes a whole `CharSequence`, a range `(text, from, to)` of one, or a range of the octets of a `byte[]`, and
 has a `tryRead` beside it that answers empty in place of refusing. `isValid` is true exactly where the read would
 answer. Neither the quiet forms nor `isValid` call a refusal or make an exception.
 
-A write appends the text that the same format's read gives back as the same value: RFC 9562's form in lower case,
-as `UUID.toString()` writes it. It refuses a UUID the options refuse, through the `WriteRefusal`, with the constraint
-and the two halves, and appends nothing then. A write of a `String` appends it as given where `readString` reads it,
-and refuses it with the reason and index, or the constraint, that the read gives. Every 128 bits have a text, so no
-value is refused for want of one. A write into a `byte[]` returns the index after what it wrote, and refuses an array
-too short from the offset with an `IndexOutOfBoundsException` before judging or writing anything; a `StringBuilder`
-grows.
+A write appends the text that the same format's read gives back as the same value: RFC 9562's form in lower case, as
+`UUID.toString()` writes it. It refuses a UUID the options refuse, through the `WriteRefusal`, and appends nothing
+then. `isWritable`, of a `UUID` or of its halves, is true exactly where a write would succeed; it calls no refusal and
+allocates nothing. Of a `String`, `isValid` is that check. A write of a `String` appends it as given where
+`readString` reads it, and refuses it with the reason and index, or the constraint, that the read gives. Every 128
+bits have a text, so no value is refused for want of one. A write into a `byte[]` returns the index after what it
+wrote, and refuses an array too short from the offset with an `IndexOutOfBoundsException` before judging or writing
+anything; a `StringBuilder` grows.
 
 "The same value" is the same 128 bits: an equal `UUID`, the same two halves, or for a `String` the same text. The
 one spelling a write chooses is lower case; the read takes either case, and a `String` written is kept in the case it
 was given.
 
 An option set is the set it holds: an unset `variants` or `versions` admits every UUID, and an empty one admits none,
-so no format is built with it. A refusal names the option that refused: `variants` first, then `versions`, which
+so no format is built with it. A version is a `long`, given as `versions(long...)` or `versions(Collection<Long>)`, so
+that a value of any width is judged as given. The accessors `variants()` and `versions()` answer the list given, or
+empty where the option was not set. A refusal names the option that refused: `variants` first, then `versions`, which
 refuses a UUID of a variant other than `IETF`, that variant alone having a version.
 
 Options no format can be built with are judged without building: `validate` calls the caller's `UuidOptionRefusal`
@@ -184,27 +188,38 @@ UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).valida
 
 ## The caller's refusals
 
-A `ReadRefusal` is handed the text and the range given, and the reason and the index `UuidSyntaxException` would
-carry, or the constraint and the two halves of the UUID the options refuse; over octets, a view of the array as a
+Each refusal is handed what was read or written first, then the format that refused, so that one refusal given to
+several formats reads their options back, then why:
+
+| Interface | Method | When |
+|---|---|---|
+| `ReadRefusal` | `syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index)` | the text is not of the form |
+| `ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint, long most, long least)` | the UUID it names is one the options refuse |
+| `WriteRefusal` | `syntax(CharSequence text, UuidFormat format, Reason reason, int index)` | a `String` written is not of the form |
+| `WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint, long most, long least)` | a `String` written names a UUID the options refuse |
+| `WriteRefusal` | `constraint(long most, long least, UuidFormat format, Constraint constraint)` | a `UUID`, or its halves, the options refuse, into a `StringBuilder` or a `byte[]` |
+
+An index is into the text from its start, not into the range. Over octets the text is a view of the array as a
 `CharSequence` whose every character is the octet of its value, so a range and an index into it are a range and an
-index into the array. The view is made only for a refusal and only for the caller's own function. A `WriteRefusal`
-is handed the text it refused, with the reason and the index, or the constraint and the halves. Each answers the
-exception the format throws, and its answer is thrown as it is: a refusal that answers an exception it holds
-allocates nothing. A refusal that answers null makes the format throw a `NullPointerException`.
-`ReadRefusal.throwing()` and `WriteRefusal.throwing()` answer `UuidSyntaxException` and `UuidConstraintException`.
+index into the array. The view is made only for a refusal and only for the caller's own function. A value is never
+refused as syntax: every 128 bits have a text. A write of a `UUID` hands its halves, which are the whole of it, so one
+method serves both value writes. No method has a default. Each answers the exception the format throws, and its answer
+is thrown as it is: a refusal that answers an exception it holds allocates nothing. A refusal that answers null makes
+the format throw a `NullPointerException`. `ReadRefusal.throwing()` and `WriteRefusal.throwing()` answer
+`UuidSyntaxException` and `UuidConstraintException`.
 
 Use it to throw an exception of your own without the library's being built first, or to validate and keep why:
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
 UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new ReadRefusal() {
-    public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+    public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
         return new BadRequest("not a UUID at " + index);
     }
 
-    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-            long least) {
-        return new BadRequest("not a version 7 UUID");
+    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint,
+            long most, long least) {
+        return new BadRequest("not a UUID of the versions " + format.versions().orElseThrow());
     }
 }).build();
 UUID id = ids.readUuid(text);
@@ -226,7 +241,7 @@ UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && le
 | Decide what a refusal throws           | `UuidFormat.Builder.readRefusal(ReadRefusal)`, `writeRefusal(WriteRefusal)`                |
 | Judge options without building         | `UuidFormat.Builder.validate(UuidOptionRefusal)`                                           |
 | Write the text                         | `UuidFormat.write(StringBuilder, …)` of a `UUID`, its halves or a `String`; `write(byte[], offset, …)` |
-| Whether a write would refuse           | `UuidFormat.violation(UUID)`, `violation(most, least)`                                     |
+| Whether a write would succeed          | `UuidFormat.isWritable(UUID)`, `isWritable(most, least)`                                   |
 | To and from the 16 octets              | `Uuids.toBytes(UUID)`, `Uuids.ofBytes(byte[])`, and each at an offset of a `byte[]`        |
 | The variant, as a family               | `Uuids.variant(UUID)`, a `UuidVariant`                                                     |
 | The version, where the variant has one | `Uuids.version(UUID)`, an `OptionalInt`                                                    |
@@ -264,12 +279,16 @@ removed member, and what a caller writes in its place:
 | `Uuids.parser()`, a `UuidParser.Builder<UUID>` | `UuidFormat.builder()`, a `UuidFormat.Builder` |
 | `UuidParser<T>` | `UuidFormat`, which is not generic |
 | `UuidParser.ANY` | `UuidFormat.STANDARD` |
-| `UuidParser.Builder.variants`, `versions`, `validate`, `build` | the same on `UuidFormat.Builder` |
+| `UuidParser.Builder.variants`, `versions(long...)`, `validate`, `build` | the same on `UuidFormat.Builder` |
+| `UuidParser.Builder.versions(Collection<Integer>)` | `UuidFormat.Builder.versions(Collection<Long>)`, or `versions(long...)` |
 | `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
 | `UuidParser.parse` of the three inputs | `readUuid`, or `readValue(…, value)` for a value of the caller's |
 | `UuidParser.tryParse` of the three inputs | `tryReadUuid`, or `tryReadValue(…, value)` |
-| `UuidParser.isValid`, `violation(UUID)`, `variants()`, `versions()` | the same on `UuidFormat` |
-| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw |
+| `UuidParser.isValid` | `UuidFormat.isValid` |
+| `UuidParser.violation(UUID)`, an `Optional<Constraint>` | `UuidFormat.isWritable(UUID)`, a `boolean`; a caller who wants the constraint writes, and its `WriteRefusal` is handed it |
+| `UuidParser.variants()`, a `List<UuidVariant>`, empty where unset | `UuidFormat.variants()`, an `Optional<List<UuidVariant>>`, empty where unset |
+| `UuidParser.versions()`, a `List<Integer>`, empty where unset | `UuidFormat.versions()`, an `Optional<List<Long>>`, empty where unset |
+| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides |
 | `UuidRefusal.throwing()` | `ReadRefusal.throwing()` |
 | `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `ReadRefusal` is a class of the caller's with both methods |
 

@@ -22,6 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +52,7 @@ class FormatSurfaceTest {
                 "tryReadString(CharSequence)", "tryReadString(CharSequence,int,int)", "tryReadString(byte[],int,int)",
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "isValid(byte[],int,int)",
                 "write(StringBuilder,UUID)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
-                "write(byte[],int,UUID)", "write(byte[],int,long,long)", "violation(UUID)", "violation(long,long)",
+                "write(byte[],int,UUID)", "write(byte[],int,long,long)", "isWritable(UUID)", "isWritable(long,long)",
                 "variants()", "versions()"), PublicSurfaceTest.publicMembers(UuidFormat.class));
         assertEquals(Set.of("variants(Collection)", "variants(UuidVariant[])", "versions(Collection)",
                 "versions(long[])", "readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
@@ -74,11 +79,12 @@ class FormatSurfaceTest {
 
     @Test
     void theRefusalsAnswerAnExceptionAndHaveNoDefault() {
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
-                "constraint(CharSequence,int,int,Constraint,long,long)", "throwing()"),
+        assertEquals(Set.of("syntax(CharSequence,int,int,UuidFormat,Reason,int)",
+                "constraint(CharSequence,int,int,UuidFormat,Constraint,long,long)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,Reason,int)", "constraint(Constraint,long,long)", "throwing()"),
-                PublicSurfaceTest.publicMembers(WriteRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)",
+                "constraint(CharSequence,UuidFormat,Constraint,long,long)", "constraint(long,long,UuidFormat,Constraint)",
+                "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : new Class<?>[] {ReadRefusal.class, WriteRefusal.class}) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));
             for (Method method : refusal.getMethods()) {
@@ -88,6 +94,42 @@ class FormatSurfaceTest {
                 }
             }
         }
+    }
+
+    /**
+     * Each host type has one read and one write in each plain shape a tie finds by signature, {@code (CharSequence)T},
+     * {@code (CharSequence,int,int)T} and {@code (StringBuilder,T)void}: a {@code UUID} and a {@code String}, and no
+     * other type has a write. A tie that finds a read by its erased shape alone also finds {@code isValid} as a read
+     * of {@code boolean}, and both {@code tryReadUuid} and {@code tryReadString} as a read of {@code Optional}; none of
+     * those has a write, so a tie that needs both binds neither.
+     */
+    @Test
+    void eachHostTypeHasOneReadAndOneWriteInEachPlainShape() {
+        Map<Class<?>, List<String>> whole = new HashMap<>();
+        Map<Class<?>, List<String>> ranged = new HashMap<>();
+        Map<Class<?>, List<String>> written = new HashMap<>();
+        for (Method method : UuidFormat.class.getMethods()) {
+            if (Modifier.isStatic(method.getModifiers())) {
+                continue;
+            }
+            Class<?>[] parameters = method.getParameterTypes();
+            if (Arrays.equals(parameters, new Class<?>[] {CharSequence.class})) {
+                whole.computeIfAbsent(method.getReturnType(), type -> new ArrayList<>()).add(method.getName());
+            } else if (Arrays.equals(parameters, new Class<?>[] {CharSequence.class, int.class, int.class})) {
+                ranged.computeIfAbsent(method.getReturnType(), type -> new ArrayList<>()).add(method.getName());
+            } else if (parameters.length == 2 && parameters[0] == StringBuilder.class
+                    && method.getReturnType() == void.class) {
+                written.computeIfAbsent(parameters[1], type -> new ArrayList<>()).add(method.getName());
+            }
+        }
+        Map<Class<?>, List<String>> reads = Map.of(UUID.class, List.of("readUuid"), String.class,
+                List.of("readString"), boolean.class, List.of("isValid"), Optional.class, List.of("tryReadString",
+                "tryReadUuid"));
+        for (Map<Class<?>, List<String>> shape : List.of(whole, ranged)) {
+            shape.values().forEach(names -> names.sort(null));
+            assertEquals(reads, shape);
+        }
+        assertEquals(Map.of(UUID.class, List.of("write"), String.class, List.of("write")), written);
     }
 
     @Test

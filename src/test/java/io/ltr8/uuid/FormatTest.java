@@ -82,8 +82,7 @@ class FormatTest {
             for (UUID uuid : uuids()) {
                 long most = uuid.getMostSignificantBits();
                 long least = uuid.getLeastSignificantBits();
-                Optional<Constraint> broken = format.violation(uuid);
-                assertEquals(broken, format.violation(most, least));
+                Optional<Constraint> broken = ConfigurableFormatTest.refusedFor(format, uuid);
                 if (broken.isPresent()) {
                     continue;
                 }
@@ -121,12 +120,53 @@ class FormatTest {
         }
     }
 
+    /**
+     * The write rule from the other side: every text a format reads, of generated digits in either case and of every
+     * variant and version digit, answers a value that format's write writes, and the text written reads back to it.
+     * A text the format refuses is one its write of a {@code String} refuses.
+     */
+    @Test
+    void everyValueAReadAnswersIsOneTheSameFormatWrites() {
+        Random random = new Random(3339);
+        String digits = "0123456789abcdefABCDEF";
+        int read = 0;
+        for (int n = 0; n < 4000; n++) {
+            StringBuilder text = new StringBuilder(36);
+            for (int i = 0; i < 36; i++) {
+                text.append(i == 8 || i == 13 || i == 18 || i == 23 ? '-' : digits.charAt(random.nextInt(22)));
+            }
+            for (UuidFormat format : FORMATS) {
+                Optional<UUID> answered = format.tryReadUuid(text);
+                Optional<String> asGiven = format.tryReadString(text);
+                assertEquals(answered.isPresent(), asGiven.isPresent(), text::toString);
+                if (answered.isEmpty()) {
+                    assertThrows(UuidConstraintException.class, () -> format.write(new StringBuilder(),
+                            text.toString()), text::toString);
+                    continue;
+                }
+                read++;
+                UUID uuid = answered.get();
+                assertTrue(format.isWritable(uuid), text::toString);
+                assertTrue(format.isWritable(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()),
+                        text::toString);
+                StringBuilder sink = new StringBuilder();
+                format.write(sink, uuid);
+                assertEquals(text.toString().toLowerCase(Locale.ROOT), sink.toString());
+                assertEquals(uuid, format.readUuid(sink));
+                StringBuilder kept = new StringBuilder();
+                format.write(kept, asGiven.get());
+                assertEquals(text.toString(), kept.toString());
+            }
+        }
+        assertTrue(read > 4000, "every format read some: " + read);
+    }
+
     @Test
     void aUuidTheOptionsRefuseIsRefusedByEveryWriteAndEveryReadOfItsText() {
         int refused = 0;
         for (UuidFormat format : FORMATS) {
             for (UUID uuid : uuids()) {
-                Optional<Constraint> broken = format.violation(uuid);
+                Optional<Constraint> broken = ConfigurableFormatTest.refusedFor(format, uuid);
                 if (broken.isEmpty()) {
                     continue;
                 }
@@ -174,19 +214,26 @@ class FormatTest {
     }
 
     @Test
-    void theWriteRefusalIsHandedTheTextOrTheHalvesAndItsAnswerIsThrown() {
+    void theWriteRefusalIsHandedWhatWasWrittenThenTheFormatAndItsAnswerIsThrown() {
         List<Object> handed = new ArrayList<>();
         RuntimeException answer = new IllegalStateException("the caller's");
         UuidFormat format = UuidFormat.builder().versions(7).writeRefusal(new WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Reason reason, int index) {
-                handed.add(List.of(text, reason, index));
+            public RuntimeException syntax(CharSequence text, UuidFormat refusing, Reason reason, int index) {
+                handed.add(List.of(text, refusing, reason, index));
                 return answer;
             }
 
             @Override
-            public RuntimeException constraint(Constraint constraint, long most, long least) {
-                handed.add(List.of(constraint, new UUID(most, least)));
+            public RuntimeException constraint(CharSequence text, UuidFormat refusing, Constraint constraint,
+                    long most, long least) {
+                handed.add(List.of(text, refusing, constraint, new UUID(most, least)));
+                return answer;
+            }
+
+            @Override
+            public RuntimeException constraint(long most, long least, UuidFormat refusing, Constraint constraint) {
+                handed.add(List.of(new UUID(most, least), refusing, constraint));
                 return answer;
             }
         }).build();
@@ -196,9 +243,10 @@ class FormatTest {
         assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(sink, UUID.fromString(V1))));
         assertSame(answer, assertThrows(IllegalStateException.class, () -> format.write(new byte[36], 0,
                 UUID.fromString(NCS))));
-        assertEquals(List.of(List.of("x" + V7, Reason.DIGIT, 0), List.of(Constraint.VERSIONS, UUID.fromString(V4)),
-                List.of(Constraint.VERSIONS, UUID.fromString(V1)), List.of(Constraint.VERSIONS, UUID.fromString(NCS))),
-                handed);
+        assertEquals(List.of(List.of("x" + V7, format, Reason.DIGIT, 0),
+                List.of(V4, format, Constraint.VERSIONS, UUID.fromString(V4)),
+                List.of(UUID.fromString(V1), format, Constraint.VERSIONS),
+                List.of(UUID.fromString(NCS), format, Constraint.VERSIONS)), handed);
         assertEquals("", sink.toString());
         format.write(sink, V7.toUpperCase(Locale.ROOT));
         assertEquals(V7.toUpperCase(Locale.ROOT), sink.toString());
@@ -210,15 +258,16 @@ class FormatTest {
         RuntimeException answer = new IllegalStateException("the caller's");
         UuidFormat format = UuidFormat.builder().versions(7).readRefusal(new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                handed.add(List.of(text.toString(), from, to, reason, index));
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat refusing, Reason reason,
+                    int index) {
+                handed.add(List.of(text.toString(), from, to, refusing, reason, index));
                 return answer;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
-                handed.add(List.of(text.toString(), from, to, constraint, new UUID(most, least)));
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat refusing,
+                    Constraint constraint, long most, long least) {
+                handed.add(List.of(text.toString(), from, to, refusing, constraint, new UUID(most, least)));
                 return answer;
             }
         }).build();
@@ -229,22 +278,23 @@ class FormatTest {
                 Halves::new)));
         assertSame(answer, assertThrows(IllegalStateException.class, () -> format.readString(buffer
                 .getBytes(StandardCharsets.US_ASCII), 3, 39)));
-        assertEquals(List.of(List.of(buffer, 3, 39, Constraint.VERSIONS, UUID.fromString(V4)),
-                List.of(buffer, 2, 39, Reason.DIGIT, 2), List.of(buffer, 3, 40, Reason.LENGTH, 39),
-                List.of(buffer, 3, 39, Constraint.VERSIONS, UUID.fromString(V4))), handed);
+        assertEquals(List.of(List.of(buffer, 3, 39, format, Constraint.VERSIONS, UUID.fromString(V4)),
+                List.of(buffer, 2, 39, format, Reason.DIGIT, 2), List.of(buffer, 3, 40, format, Reason.LENGTH, 39),
+                List.of(buffer, 3, 39, format, Constraint.VERSIONS, UUID.fromString(V4))), handed);
     }
 
     @Test
     void aRefusalsNullAnswerIsThrownAsANullPointerException() {
         UuidFormat format = UuidFormat.builder().readRefusal(new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 return null;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint, long most, long least) {
                 return null;
             }
         }).build();
@@ -255,13 +305,14 @@ class FormatTest {
     void theQuietFormsCallNeitherRefusalAndMakeNoException() {
         ReadRefusal never = new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 throw new AssertionError("syntax refusal called");
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint, long most, long least) {
                 throw new AssertionError("constraint refusal called");
             }
         };
@@ -284,7 +335,7 @@ class FormatTest {
     }
 
     @Test
-    void theValueFunctionIsCalledOnceAfterTheOptionsAndItsNullIsTheReadsAndEmptyToTryRead() {
+    void theValueFunctionIsCalledOnceAfterTheOptionsAndItsNullIsThrownByEveryRead() {
         int[] calls = new int[1];
         UuidValue<Halves> counted = (most, least) -> {
             calls[0]++;
@@ -296,8 +347,10 @@ class FormatTest {
         assertThrows(UuidConstraintException.class, () -> format.readValue(V7, counted));
         assertThrows(UuidSyntaxException.class, () -> format.readValue(V4 + " ", counted));
         assertEquals(1, calls[0], "a refused UUID is never made");
-        assertNull(format.readValue(V4, (most, least) -> null));
-        assertEquals(Optional.empty(), format.tryReadValue(V4, (most, least) -> null));
+        assertEquals("value returned null", assertThrows(NullPointerException.class,
+                () -> format.readValue(V4, (most, least) -> null)).getMessage());
+        assertEquals("value returned null", assertThrows(NullPointerException.class,
+                () -> format.tryReadValue(V4, (most, least) -> null)).getMessage());
         assertEquals(Optional.of(Uuids.NIL), UuidFormat.STANDARD.tryReadValue(V4, (most, least) -> Uuids.NIL));
         assertThrows(NullPointerException.class, () -> format.readValue(V4, null));
         assertThrows(NullPointerException.class, () -> format.tryReadValue(V4, null));
@@ -341,12 +394,12 @@ class FormatTest {
                 .add(option + " " + violation + " " + other + " " + value));
         assertEquals(List.of("VARIANTS EMPTY null 0", "VERSIONS OUT_OF_RANGE null -1", "VERSIONS OUT_OF_RANGE null 16"),
                 reported);
-        UuidFormat format = UuidFormat.builder().variants(UuidVariant.IETF).versions(List.of(7, 4)).build();
-        assertEquals(List.of(UuidVariant.IETF), format.variants());
-        assertEquals(List.of(7, 4), format.versions());
-        assertEquals(List.of(), UuidFormat.STANDARD.variants());
-        assertEquals(List.of(), UuidFormat.STANDARD.versions());
-        assertThrows(UnsupportedOperationException.class, () -> format.versions().add(1));
+        UuidFormat format = UuidFormat.builder().variants(UuidVariant.IETF).versions(List.of(7L, 4L)).build();
+        assertEquals(Optional.of(List.of(UuidVariant.IETF)), format.variants());
+        assertEquals(Optional.of(List.of(7L, 4L)), format.versions());
+        assertEquals(Optional.empty(), UuidFormat.STANDARD.variants());
+        assertEquals(Optional.empty(), UuidFormat.STANDARD.versions());
+        assertThrows(UnsupportedOperationException.class, () -> format.versions().orElseThrow().add(1L));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().readRefusal(null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().writeRefusal(null));
     }

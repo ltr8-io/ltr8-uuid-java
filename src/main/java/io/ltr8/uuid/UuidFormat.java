@@ -92,21 +92,21 @@ public final class UuidFormat {
     /** The format of every UUID: no option set, and the library's refusals. */
     public static final UuidFormat STANDARD = builder().build();
 
+    /** Each as the builder was given it, and null where it was not given. */
     private final List<UuidVariant> variants;
-    private final List<Integer> versions;
+    private final List<Long> versions;
     /** The admitted variants as bits by ordinal, and the admitted versions as bits by value; 0 admits every one. */
     private final int variantBits;
     private final int versionBits;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
 
-    /** From a builder {@link Builder#validate} has found nothing wrong with, so every version fits an {@code int}. */
+    /** From a builder {@link Builder#validate} has found nothing wrong with, so every version is 0 to 15. */
     private UuidFormat(Builder builder) {
-        this.variants = builder.variants == null ? List.of() : builder.variants;
-        this.versions = builder.versions == null ? List.of()
-                : builder.versions.stream().map(Math::toIntExact).toList();
-        this.versionBits = bits(versions.stream().mapToInt(Integer::intValue).toArray());
-        this.variantBits = bits(variants.stream().mapToInt(UuidVariant::ordinal).toArray());
+        this.variants = builder.variants;
+        this.versions = builder.versions;
+        this.versionBits = versions == null ? 0 : bits(versions.stream().mapToInt(Long::intValue).toArray());
+        this.variantBits = variants == null ? 0 : bits(variants.stream().mapToInt(UuidVariant::ordinal).toArray());
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
     }
@@ -189,11 +189,12 @@ public final class UuidFormat {
     /**
      * What {@code value} makes of the halves of the UUID {@code [from, to)} of {@code text} names, if the options admit
      * it. The options are judged before {@code value} is called, once, so a refused UUID is never made; what it returns
-     * or throws is the read's, null included.
+     * is the read's, and what it throws goes to the caller. It may not return null.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null, with the
+     *         message {@code "value returned null"}
      */
     @SuppressWarnings("unchecked")
     public <T> T readValue(CharSequence text, int from, int to, UuidValue<T> value) {
@@ -213,10 +214,11 @@ public final class UuidFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, UuidValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is empty too. The refusal is not called.
+     * text. The refusal is not called. A null from {@code value} is thrown, as that read throws it, and never taken for
+     * a refusal.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, UuidValue<T> value) {
         return optional(read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
@@ -329,7 +331,7 @@ public final class UuidFormat {
         Objects.requireNonNull(sink, "sink");
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, most, least);
+            throw writeRefusal.constraint(most, least, this, broken);
         }
         int at = sink.length();
         // Set in place rather than appended one at a time: each append checks the capacity again.
@@ -390,7 +392,7 @@ public final class UuidFormat {
         Objects.checkFromIndexSize(offset, LENGTH, Objects.requireNonNull(destination, "destination").length);
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, most, least);
+            throw writeRefusal.constraint(most, least, this, broken);
         }
         int at = writeDigits(most >>> 32, 8, destination, offset);
         destination[at] = '-';
@@ -420,32 +422,35 @@ public final class UuidFormat {
         return at + count;
     }
 
-    // The options.
+    // The check of a write.
 
     /**
-     * The first option {@code uuid} breaks, or empty where every one admits it: what a write of it would be refused
-     * for. No text is made.
+     * Whether a write of {@code uuid} would succeed: true exactly where every option admits it. It never throws but for
+     * a null, calls neither refusal, makes no text and allocates nothing. Of a {@code String}, {@link #isValid} is the
+     * check.
      *
      * @throws NullPointerException if {@code uuid} is null
      */
-    public Optional<Constraint> violation(UUID uuid) {
+    public boolean isWritable(UUID uuid) {
         Objects.requireNonNull(uuid, "uuid");
-        return violation(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
+        return judge(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()) == null;
     }
 
-    /** The first option the UUID of halves {@code most} and {@code least} breaks, as {@link #violation(UUID)}. */
-    public Optional<Constraint> violation(long most, long least) {
-        return Optional.ofNullable(judge(most, least));
+    /** Whether a write of the UUID of halves {@code most} and {@code least} would succeed, as {@link #isWritable(UUID)}. */
+    public boolean isWritable(long most, long least) {
+        return judge(most, least) == null;
     }
 
-    /** The variants admitted, as given; empty where every variant is, no format holding an empty list. */
-    public List<UuidVariant> variants() {
-        return variants;
+    // The options.
+
+    /** The variants admitted, as given to the builder; empty where none was given, and every variant is admitted. */
+    public Optional<List<UuidVariant>> variants() {
+        return Optional.ofNullable(variants);
     }
 
-    /** The versions admitted, as given; empty where every version is, no format holding an empty list. */
-    public List<Integer> versions() {
-        return versions;
+    /** The versions admitted, as given to the builder; empty where none was given, and every version is admitted. */
+    public Optional<List<Long>> versions() {
+        return Optional.ofNullable(versions);
     }
 
     // The one read behind every form.
@@ -490,7 +495,7 @@ public final class UuidFormat {
                 long least = fourth << 48 | fifth;
                 Constraint broken = judge(most, least);
                 if (broken == null) {
-                    return value.of(most, least);
+                    return made(value, most, least);
                 }
                 return mode == QUIET ? REFUSED
                         : refused(new Octets(text), from, to, broken, most, least, mode);
@@ -502,19 +507,24 @@ public final class UuidFormat {
     private Object judged(CharSequence text, int from, int to, long most, long least, UuidValue<?> value, int mode) {
         Constraint broken = judge(most, least);
         if (broken == null) {
-            return value.of(most, least);
+            return made(value, most, least);
         }
         return mode == QUIET ? REFUSED : refused(text, from, to, broken, most, least, mode);
     }
 
+    /** What the value function makes, which is never null, so that no answer of a read is null or taken for a refusal. */
+    private static Object made(UuidValue<?> value, long most, long least) {
+        return Objects.requireNonNull(value.of(most, least), "value returned null");
+    }
+
     private Object refused(CharSequence text, int from, int to, Constraint broken, long most, long least, int mode) {
-        throw mode == READ ? readRefusal.constraint(text, from, to, broken, most, least)
-                : writeRefusal.constraint(broken, most, least);
+        throw mode == READ ? readRefusal.constraint(text, from, to, this, broken, most, least)
+                : writeRefusal.constraint(text, this, broken, most, least);
     }
 
     private RuntimeException refused(CharSequence text, int from, int to, Reason reason, int index, int mode) {
-        return mode == READ ? readRefusal.syntax(text, from, to, reason, index) : writeRefusal.syntax(text, reason,
-                index);
+        return mode == READ ? readRefusal.syntax(text, from, to, this, reason, index)
+                : writeRefusal.syntax(text, this, reason, index);
     }
 
     /**
@@ -650,10 +660,10 @@ public final class UuidFormat {
         return new String(text, from, to - from, StandardCharsets.ISO_8859_1);
     }
 
-    /** What a quiet read answered, empty where it refused or the caller's function answered null. */
+    /** What a quiet read answered, empty where it refused; no answer is null. */
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> optional(Object answer) {
-        return answer == REFUSED ? Optional.empty() : Optional.ofNullable((T) answer);
+        return answer == REFUSED ? Optional.empty() : Optional.of((T) answer);
     }
 
     /**
@@ -728,19 +738,19 @@ public final class UuidFormat {
 
         /**
          * The versions admitted, each 0 to 15; unset, every version is. Set, it admits only the
-         * {@link UuidVariant#IETF} variant, the only one in which a UUID has a version.
+         * {@link UuidVariant#IETF} variant, the only one in which a UUID has a version. A {@code long}, so that a value
+         * of any width is judged as given, never narrowed into the range on its way in.
          *
          * @throws NullPointerException if {@code versions} is null or holds a null; its message is the JDK's, or
          *         there is none, so it may not name the argument
          */
-        public Builder versions(Collection<Integer> versions) {
-            this.versions = versions.stream().map(Integer::longValue).toList();
+        public Builder versions(Collection<Long> versions) {
+            this.versions = List.copyOf(versions);
             return this;
         }
 
         /**
-         * The versions admitted, as {@link #versions(Collection)} takes them. A {@code long}, so that a value of any
-         * width is judged as given, never narrowed into the range on its way in.
+         * The versions admitted, as {@link #versions(Collection)} takes them.
          *
          * @throws NullPointerException if {@code versions} is null; its message is the JDK's, so it may not name the
          *         argument

@@ -173,18 +173,17 @@ class HubVectorsTest {
         if (accepts) {
             values(c, differences);
             UUID uuid = uuidOf((Map<?, ?>) c.accepted());
-            format.violation(uuid).ifPresent(broken -> differences.add("format.violation named " + broken
-                    + " of a UUID the options admit"));
+            if (!format.isWritable(uuid) || !format.isWritable(uuid.getMostSignificantBits(),
+                    uuid.getLeastSignificantBits())) {
+                differences.add("format.isWritable is false of a UUID the format reads");
+            }
             formatWritten(format, uuid, c.written(), differences);
         } else if (c.refused().constraint() != null) {
             UUID uuid = UuidFormat.STANDARD.readUuid(c.input() != null ? c.input()
                     : new String(c.octets(), StandardCharsets.UTF_8));
-            Optional<Constraint> broken = format.violation(uuid);
-            if (broken.map(b -> !named(b, c)).orElse(true)) {
-                differences.add(HubSuite.differs("format.violation", c.refused().constraint(), broken));
-            }
-            if (!broken.equals(format.violation(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()))) {
-                differences.add("format.violation of the halves differs from that of the UUID");
+            if (format.isWritable(uuid) || format.isWritable(uuid.getMostSignificantBits(),
+                    uuid.getLeastSignificantBits())) {
+                differences.add("format.isWritable is true of a UUID the options refuse");
             }
             StringBuilder sink = new StringBuilder("kept");
             for (Runnable write : List.<Runnable>of(() -> format.write(sink, uuid), () -> format.write(sink,
@@ -282,14 +281,14 @@ class HubVectorsTest {
         private Object got;
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             got = new Syntax(reason, index);
             return ANSWER;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             got = constraint;
             return ANSWER;
         }

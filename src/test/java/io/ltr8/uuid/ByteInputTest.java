@@ -84,13 +84,14 @@ class ByteInputTest {
         List<String> calls = new ArrayList<>();
         ReadRefusal recording = new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 throw new AssertionError("syntax");
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint, long most, long least) {
                 calls.add(text.subSequence(from, to) + " " + constraint + " " + new UUID(most, least));
                 return new Answered(Uuids.MAX);
             }

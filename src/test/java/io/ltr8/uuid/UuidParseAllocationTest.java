@@ -59,23 +59,29 @@ class UuidParseAllocationTest {
     };
     private static final UuidFormat ANSWERED = UuidFormat.builder().versions(4, 7).readRefusal(new ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             return ANSWER;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             return ANSWER;
         }
     }).writeRefusal(new WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
             return ANSWER;
         }
 
         @Override
-        public RuntimeException constraint(Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, long most,
+                long least) {
+            return ANSWER;
+        }
+
+        @Override
+        public RuntimeException constraint(long most, long least, UuidFormat format, Constraint constraint) {
             return ANSWER;
         }
     }).build();
@@ -169,7 +175,8 @@ class UuidParseAllocationTest {
             });
             ledger.none(name + " .write UUID into a byte[]", () -> sink = format.write(WRITTEN, 2, V4_HELD));
             ledger.none(name + " .write halves into a byte[]", () -> sink = format.write(WRITTEN, 2, MOST, LEAST));
-            ledger.none(name + " .violation", () -> sink = format.violation(MOST, LEAST));
+            ledger.none(name + " .isWritable", () -> sink = format.isWritable(MOST, LEAST));
+            ledger.none(name + " .isWritable of a UUID", () -> sink = format.isWritable(V4_HELD));
         }
     }
 

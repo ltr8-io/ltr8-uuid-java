@@ -64,13 +64,26 @@ class ConfigurableFormatTest {
     /** A builder of {@code format}'s options, to give other refusals with them. */
     static UuidFormat.Builder options(UuidFormat format) {
         UuidFormat.Builder options = UuidFormat.builder();
-        if (!format.variants().isEmpty()) {
-            options.variants(format.variants());
-        }
-        if (!format.versions().isEmpty()) {
-            options.versions(format.versions());
-        }
+        format.variants().ifPresent(options::variants);
+        format.versions().ifPresent(options::versions);
         return options;
+    }
+
+    /**
+     * The constraint a write of {@code uuid} is refused for, through the library's own write refusal, or empty where it
+     * is written; and {@link UuidFormat#isWritable} of the UUID and of its halves agrees.
+     */
+    static Optional<Constraint> refusedFor(UuidFormat format, UUID uuid) {
+        boolean writable = format.isWritable(uuid);
+        assertEquals(writable, format.isWritable(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()));
+        try {
+            options(format).build().write(new StringBuilder(), uuid);
+            assertTrue(writable, () -> "isWritable is false of " + uuid + ", which is written");
+            return Optional.empty();
+        } catch (UuidConstraintException e) {
+            assertFalse(writable, () -> "isWritable is true of " + uuid + ", which is refused");
+            return Optional.of(e.constraint());
+        }
     }
 
     /** What a developer writes, and the verdict on each UUID: null where it is admitted. */
@@ -108,26 +121,27 @@ class ConfigurableFormatTest {
     void violationJudgesAValueAsParseJudgesItsText(String written, UuidFormat format, Constraint[] verdicts) {
         for (int i = 0; i < UUIDS.size(); i++) {
             assertEquals(Optional.ofNullable(verdicts[i]),
-                    format.violation(UuidFormat.STANDARD.readUuid(UUIDS.get(i))), UUIDS.get(i));
+                    refusedFor(format, UuidFormat.STANDARD.readUuid(UUIDS.get(i))), UUIDS.get(i));
         }
     }
 
     @Test
     void theVariantIsJudgedBeforeTheVersion() {
         UuidFormat format = UuidFormat.builder().variants(UuidVariant.IETF, UuidVariant.NCS_COMPATIBLE).versions(7).build();
-        assertEquals(Optional.of(Constraint.VARIANTS), format.violation(UuidFormat.STANDARD.readUuid(MICROSOFT)));
-        assertEquals(Optional.of(Constraint.VERSIONS), format.violation(UuidFormat.STANDARD.readUuid(NCS)),
+        assertEquals(Optional.of(Constraint.VARIANTS), refusedFor(format, UuidFormat.STANDARD.readUuid(MICROSOFT)));
+        assertEquals(Optional.of(Constraint.VERSIONS), refusedFor(format, UuidFormat.STANDARD.readUuid(NCS)),
                 "variants admits it");
-        assertEquals(Optional.of(Constraint.VERSIONS), format.violation(UuidFormat.STANDARD.readUuid(V4)));
-        assertEquals(Optional.empty(), format.violation(UuidFormat.STANDARD.readUuid(V7)));
+        assertEquals(Optional.of(Constraint.VERSIONS), refusedFor(format, UuidFormat.STANDARD.readUuid(V4)));
+        assertEquals(Optional.empty(), refusedFor(format, UuidFormat.STANDARD.readUuid(V7)));
     }
 
     @Test
     void versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet() {
         UuidFormat withVariants = UuidFormat.builder().variants(UuidVariant.values()).versions(4).build();
         for (String text : List.of(NIL, MAX, NCS, MICROSOFT, RESERVED)) {
-            assertEquals(Optional.of(Constraint.VERSIONS), V7_ONLY.violation(UuidFormat.STANDARD.readUuid(text)), text);
-            assertEquals(Optional.of(Constraint.VERSIONS), withVariants.violation(UuidFormat.STANDARD.readUuid(text)), text);
+            assertEquals(Optional.of(Constraint.VERSIONS), refusedFor(V7_ONLY, UuidFormat.STANDARD.readUuid(text)), text);
+            assertEquals(Optional.of(Constraint.VERSIONS), refusedFor(withVariants,
+                    UuidFormat.STANDARD.readUuid(text)), text);
         }
         assertTrue(withVariants.isValid(V4));
     }
@@ -147,42 +161,43 @@ class ConfigurableFormatTest {
     void anOptionGivenTwiceIsTheSecond() {
         UuidFormat format = UuidFormat.builder().versions(4).versions(7).variants(UuidVariant.NCS_COMPATIBLE)
                 .variants(UuidVariant.IETF).build();
-        assertEquals(List.of(7), format.versions());
-        assertEquals(List.of(UuidVariant.IETF), format.variants());
+        assertEquals(Optional.of(List.of(7L)), format.versions());
+        assertEquals(Optional.of(List.of(UuidVariant.IETF)), format.variants());
     }
 
     @Test
-    void theAccessorsAnswerTheOptionsAsGivenAndUnmodifiable() {
-        assertEquals(List.of(1, 6, 7), TIME_BASED.versions());
-        assertEquals(List.of(), TIME_BASED.variants());
-        assertEquals(List.of(UuidVariant.IETF), IETF.variants());
-        assertEquals(List.of(), IETF.versions());
-        assertEquals(List.of(7, 1, 7), UuidFormat.builder().versions(List.of(7, 1, 7)).build().versions());
-        assertThrows(UnsupportedOperationException.class, () -> TIME_BASED.versions().add(4));
-        assertThrows(UnsupportedOperationException.class, () -> IETF.variants().clear());
+    void theAccessorsAnswerTheOptionsAsGivenEmptyWhereUnsetAndUnmodifiable() {
+        assertEquals(Optional.of(List.of(1L, 6L, 7L)), TIME_BASED.versions());
+        assertEquals(Optional.empty(), TIME_BASED.variants(), "unset, and not an empty list standing for unset");
+        assertEquals(Optional.of(List.of(UuidVariant.IETF)), IETF.variants());
+        assertEquals(Optional.empty(), IETF.versions());
+        assertEquals(Optional.of(List.of(7L, 1L, 7L)), UuidFormat.builder().versions(List.of(7L, 1L, 7L)).build()
+                .versions());
+        assertThrows(UnsupportedOperationException.class, () -> TIME_BASED.versions().orElseThrow().add(4L));
+        assertThrows(UnsupportedOperationException.class, () -> IETF.variants().orElseThrow().clear());
     }
 
     @Test
     void theOptionsAreCopiedWhenGiven() {
-        List<Integer> versions = new ArrayList<>(List.of(4));
+        List<Long> versions = new ArrayList<>(List.of(4L));
         UuidFormat.Builder builder = UuidFormat.builder().versions(versions);
-        versions.add(7);
+        versions.add(7L);
         UuidFormat format = builder.build();
-        assertEquals(List.of(4), format.versions());
+        assertEquals(Optional.of(List.of(4L)), format.versions());
         assertFalse(format.isValid(V7));
 
         List<UuidVariant> variants = new ArrayList<>(List.of(UuidVariant.MICROSOFT_COMPATIBLE));
         builder = UuidFormat.builder().variants(variants);
         variants.add(UuidVariant.IETF);
         format = builder.build();
-        assertEquals(List.of(UuidVariant.MICROSOFT_COMPATIBLE), format.variants());
+        assertEquals(Optional.of(List.of(UuidVariant.MICROSOFT_COMPATIBLE)), format.variants());
         assertFalse(format.isValid(V7));
     }
 
     @Test
     void standardIsAFormatWithNoOptionSet() {
-        assertEquals(List.of(), UuidFormat.STANDARD.variants());
-        assertEquals(List.of(), UuidFormat.STANDARD.versions());
+        assertEquals(Optional.empty(), UuidFormat.STANDARD.variants());
+        assertEquals(Optional.empty(), UuidFormat.STANDARD.versions());
         for (String text : UUIDS) {
             assertEquals(UuidFormat.builder().build().readUuid(text), UuidFormat.STANDARD.readUuid(text));
         }
@@ -212,10 +227,10 @@ class ConfigurableFormatTest {
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().variants((List<UuidVariant>) null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().variants(UuidVariant.IETF, null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().variants((UuidVariant[]) null));
-        assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions((List<Integer>) null));
+        assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions((List<Long>) null));
         assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions((long[]) null));
-        assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions(Arrays.asList(4, null)));
-        assertEquals("uuid", assertThrows(NullPointerException.class, () -> IETF.violation(null)).getMessage());
+        assertThrows(NullPointerException.class, () -> UuidFormat.builder().versions(Arrays.asList(4L, null)));
+        assertEquals("uuid", assertThrows(NullPointerException.class, () -> IETF.isWritable(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.readUuid(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.tryReadUuid(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> IETF.isValid(null)).getMessage());

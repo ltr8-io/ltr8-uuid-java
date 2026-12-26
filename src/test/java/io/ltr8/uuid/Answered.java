@@ -53,13 +53,14 @@ final class Answered extends RuntimeException {
     static ReadRefusal of(SyntaxAnswer syntax, ConstraintAnswer constraint) {
         return new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 return new Answered(syntax.syntax(text, from, to, reason, index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint broken, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint broken, long most, long least) {
                 return new Answered(constraint.constraint(text, from, to, broken, most, least));
             }
         };

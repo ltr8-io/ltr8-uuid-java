@@ -20,6 +20,18 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release.
   answered a refusal with a value calls `tryReadValue`, or catches what its `ReadRefusal` answers.
 - The refusals keep their reasons and indexes. `UuidParserException` keeps its name. A constraint refusal's message
   now says "the format admits" where it said "the parser admits"; the message is not part of the contract.
+- Aligned with the other Java formats, each a break of a released name or type:
+  - every method of `ReadRefusal` and `WriteRefusal` is handed the format that refused, after what was read or
+    written and before the reason or constraint, so that a refusal reads the options back;
+  - a `WriteRefusal` is handed what it was asked to write first: the text of a `String`, or the halves of a `UUID`
+    or of the halves written. A `String` refused by a constraint has a method of its own, handed the text and the
+    halves it names;
+  - `violation(UUID)` and `violation(long, long)` are `isWritable(UUID)` and `isWritable(long, long)`, a `boolean`;
+  - `variants()` and `versions()` answer an `Optional`, empty where the option was not set, and `versions()` a list
+    of `Long`; the builder's `versions(Collection<Integer>)` is `versions(Collection<Long>)`, beside
+    `versions(long...)`;
+  - a value function that returns null makes every read through it throw a `NullPointerException`, `tryReadValue`
+    too, where `readValue` returned null and `tryReadValue` answered empty.
 
 ## 1.0.0 - 2026-12-17
 

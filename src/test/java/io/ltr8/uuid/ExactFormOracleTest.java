@@ -244,14 +244,14 @@ class ExactFormOracleTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             check(text, from, to);
             return new Answered("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint, long most, long least) {
             check(text, from, to);
             return new Answered("constraint " + constraint + " " + most + " " + least);
         }

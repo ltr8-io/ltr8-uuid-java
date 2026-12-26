@@ -236,8 +236,19 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   is not alike, since it writes one U+FFFD for the three octets of an encoded surrogate, `ED A0 80`
   (`RefusalMessageTest.theLengthCountsTheCharactersInCodePoints`).
 - **A refusal of a format answers the exception to throw, and never a value**, and the format throws what it answers,
-  the same instance; every method of `ReadRefusal` and `WriteRefusal` is required (`PublicSurfaceTest`,
-  `CallerFunctionsTest.aRefusalsAnswerIsWhatTheReadThrows`, `FormatTest`).
+  the same instance; every method of `ReadRefusal` and `WriteRefusal` is required, and is handed what was read or
+  written, then the format that refused, then why (`FormatSurfaceTest`,
+  `CallerFunctionsTest.aRefusalsAnswerIsWhatTheReadThrows`, `FormatTest`
+  `theWriteRefusalIsHandedWhatWasWrittenThenTheFormatAndItsAnswerIsThrown`).
+- A value function may not return null: every read through it throws a `NullPointerException` then, `tryReadValue`
+  too, so that no read answers null (`CallerFunctionsTest`
+  `aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal`).
+- A value a format reads is one that format writes, and `isWritable` is true exactly where a write succeeds
+  (`FormatTest.everyValueAReadAnswersIsOneTheSameFormatWrites`, `HubVectorsTest`). An accessor answers the option as
+  given, and empty where it was not set
+  (`ConfigurableFormatTest.theAccessorsAnswerTheOptionsAsGivenEmptyWhereUnsetAndUnmodifiable`). Each host type has
+  one read and one write in each plain shape a tie finds by signature
+  (`FormatSurfaceTest.eachHostTypeHasOneReadAndOneWriteInEachPlainShape`).
 - A configured format judges the variant before the version, and `versions` refuses every UUID of a variant other
   than `IETF`, which alone has a version (`ConfigurableFormatTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
@@ -248,7 +259,7 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
   `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets).
 - **`tryReadValue` makes its value with the caller's value function and never calls the refusal**, which might throw;
-  `isValid` and `violation` call neither (`CallerFunctionsTest`
+  `isValid` and `isWritable` call neither (`CallerFunctionsTest`
   `tryReadValueMakesItsValueWithTheFunctionAndNeverCallsTheRefusal` and
   `theFormsThatStateAVerdictConsultNoCallersFunction`, `UuidParseAllocationTest`).
 - A format built is not changed by its builder, which may go on to build others
@@ -281,6 +292,6 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   the text its read gives back as the same value, and refuses what that read would refuse, appending nothing then
   (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
   `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
-  and a caller outside the package binds a field's type to exact method handles on it by that rule
+  and a caller outside the package binds a field's type to exact method handles on it by signature
   (`tie.TsonTieTest`).
 - Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.

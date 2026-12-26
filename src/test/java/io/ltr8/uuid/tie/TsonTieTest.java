@@ -31,7 +31,9 @@ import io.ltr8.uuid.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -40,10 +42,11 @@ import org.junit.jupiter.api.Test;
 /**
  * A caller shaped as TSON's tie: a type's facets, as TSON's {@code UuidType} holds them, made into one configured
  * format, and a field's Java type bound to method handles on it, {@code (CharSequence)T} and
- * {@code (StringBuilder,T)void}, by rule and with no table: the read is {@code read} and the type's simple name, an
- * acronym's in the case Java gives a word, so {@code readUuid} and {@code readString}; the write is {@code write} of the
- * type. A type of the caller's own is read through {@code readValue} with its value function inserted when the tie is
- * made, and written through the write of its parts, the record's components, in order. No part of it is the library's;
+ * {@code (StringBuilder,T)void}, by signature and with no table or name: the read is the one public method of shape
+ * {@code (CharSequence)T}, and the write the one of shape {@code (StringBuilder,T)void}, as TSON's tie finds them. None
+ * is a fault, and so are two. A type of the caller's own is read through the one method that takes a text and the
+ * value function the caller gives, inserted when the tie is made, and written through the write of shape
+ * {@code (StringBuilder, parts...)void}, its parts the record's components, in order. No part of it is the library's;
  * the record copies the shape of TSON's, but for its type chain, and nothing of TSON is used.
  */
 class TsonTieTest {
@@ -64,43 +67,51 @@ class TsonTieTest {
 
     private static final MethodHandles.Lookup PUBLIC = MethodHandles.publicLookup();
 
-    /**
-     * The name of the read of {@code type}, by the one rule: {@code read} and the type's simple name, a name all in
-     * capitals taken as a word, as Java's names spell an acronym: {@code UUID} is {@code readUuid}.
-     */
-    static String readOf(Class<?> type) {
-        String name = type.getSimpleName();
-        if (name.equals(name.toUpperCase(java.util.Locale.ROOT))) {
-            name = name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT);
+    /** The one public method of the format of this shape; none, or two, is a fault the tie refuses. */
+    static Method byShape(Class<?> returns, Class<?>... parameters) throws NoSuchMethodException {
+        Method found = null;
+        for (Method method : UuidFormat.class.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers()) && method.getReturnType() == returns
+                    && Arrays.equals(method.getParameterTypes(), parameters)) {
+                if (found != null) {
+                    throw new IllegalStateException("two methods of one shape: " + found + " and " + method);
+                }
+                found = method;
+            }
         }
-        return "read" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        if (found == null) {
+            throw new NoSuchMethodException("no method " + returns.getSimpleName() + Arrays.toString(parameters));
+        }
+        return found;
     }
 
-    /** The read and the write of {@code type}, found by name and type alone; a type not read is refused here. */
+    /** The read and the write of {@code type}, found by shape alone; a type with no read or no write is refused here. */
     static Tie tie(UuidFormat format, Class<?> type) throws ReflectiveOperationException {
-        MethodHandle read = PUBLIC.findVirtual(UuidFormat.class, readOf(type), methodType(type, CharSequence.class))
-                .bindTo(format);
-        MethodHandle write = PUBLIC.findVirtual(UuidFormat.class, "write", methodType(void.class, StringBuilder.class,
-                type)).bindTo(format);
+        MethodHandle read = PUBLIC.unreflect(byShape(type, CharSequence.class)).bindTo(format);
+        MethodHandle write = PUBLIC.unreflect(byShape(void.class, StringBuilder.class, type)).bindTo(format);
         return new Tie(read, write);
     }
 
     /**
-     * The read and the write of a record of the caller's own: {@code readValue} of the value function {@code value},
-     * inserted here, and the write of the record's components, in order, as the value function is handed them.
+     * The read and the write of a record of the caller's own: the one read that takes a text and a function
+     * {@code value} is an instance of, {@code value} inserted here, and the write of the record's components, in
+     * order, as the value function is handed them.
      */
     static Tie tieRecord(UuidFormat format, Class<? extends Record> type, Object value, MethodHandles.Lookup lookup)
             throws ReflectiveOperationException {
         Method readValue = null;
         for (Method method : UuidFormat.class.getMethods()) {
-            if (method.getName().equals("readValue") && method.getParameterCount() == 2
-                    && method.getParameterTypes()[0] == CharSequence.class
-                    && method.getParameterTypes()[1].isInstance(value)) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (parameters.length == 2 && parameters[0] == CharSequence.class && parameters[1].isInterface()
+                    && parameters[1].isInstance(value) && method.getReturnType() == Object.class) {
+                if (readValue != null) {
+                    throw new IllegalStateException("two reads take " + value + ": " + readValue + " and " + method);
+                }
                 readValue = method;
             }
         }
         if (readValue == null) {
-            throw new NoSuchMethodException("no readValue takes " + value);
+            throw new NoSuchMethodException("no read takes " + value);
         }
         MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(readValue).bindTo(format), 1, value)
                 .asType(methodType(type, CharSequence.class));
@@ -114,8 +125,7 @@ class TsonTieTest {
             accessors[i] = lookup.unreflect(components[i].getAccessor());
             reorder[i + 1] = 1;
         }
-        MethodHandle byParts = PUBLIC.findVirtual(UuidFormat.class, "write", methodType(void.class, parts))
-                .bindTo(format);
+        MethodHandle byParts = PUBLIC.unreflect(byShape(void.class, parts)).bindTo(format);
         MethodHandle write = MethodHandles.permuteArguments(MethodHandles.filterArguments(byParts, 1, accessors),
                 methodType(void.class, StringBuilder.class, type), reorder);
         return new Tie(read, write);
@@ -133,9 +143,12 @@ class TsonTieTest {
             assertEquals(methodType(type, CharSequence.class), tie.read().type());
             assertEquals(methodType(void.class, StringBuilder.class, type), tie.write().type());
         }
-        assertEquals("readUuid", readOf(UUID.class));
         assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), long.class));
         assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), CharSequence.class));
+        assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY), boolean.class),
+                "isValid has the shape of a read of boolean, and there is no write of one");
+        assertThrows(IllegalStateException.class, () -> tie(configure(ANY), Optional.class),
+                "tryReadUuid and tryReadString have one erased shape");
     }
 
     @Test
@@ -202,9 +215,10 @@ class TsonTieTest {
     }
 
     /**
-     * TSON words its own refusals, and quotes the text and names the version found: a read refusal and a write refusal
-     * given to the format are handed what that takes, the text and its range, and the halves, from which the version
-     * is read. A refused read builds the caller's exception alone.
+     * TSON words its own refusals, and quotes the text and names the version found and the one expected: a read refusal
+     * and a write refusal given to the format are handed what that takes, the text and its range or the value's
+     * halves, from which the version is read, and the format, from which the version expected is read back, so that
+     * one refusal serves every format it is given to. A refused read builds the caller's exception alone.
      */
     @Test
     void theCallersDiagnosticsComeThroughTheRefusalsItGives() throws Throwable {
@@ -213,30 +227,37 @@ class TsonTieTest {
                 super(message);
             }
         }
-        long expected = 7;
-        UuidFormat format = UuidFormat.builder().versions(expected).readRefusal(new ReadRefusal() {
+        UuidFormat format = UuidFormat.builder().versions(7).readRefusal(new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 return new AtomException(text.subSequence(from, to) + " is not a valid UUID");
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
-                    long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint, long most, long least) {
                 OptionalInt actual = Uuids.version(new UUID(most, least));
                 return new AtomException(text.subSequence(from, to) + (actual.isEmpty() ? " has no version"
-                        : " is version " + actual.getAsInt()) + ", expected version " + expected);
+                        : " is version " + actual.getAsInt()) + ", expected version " + expected(format));
             }
         }).writeRefusal(new WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Reason reason, int index) {
-                return new AtomException("not a UUID's text");
+            public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
+                return new AtomException(text + " is not a UUID's text");
             }
 
             @Override
-            public RuntimeException constraint(Constraint constraint, long most, long least) {
+            public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, long most,
+                    long least) {
+                return new AtomException(text + " is version " + Uuids.version(new UUID(most, least)).orElse(-1)
+                        + ", expected version " + expected(format));
+            }
+
+            @Override
+            public RuntimeException constraint(long most, long least, UuidFormat format, Constraint constraint) {
                 return new AtomException("version " + Uuids.version(new UUID(most, least)).orElse(-1)
-                        + ", expected version " + expected);
+                        + ", expected version " + expected(format));
             }
         }).build();
         Tie tie = tie(format, UUID.class);
@@ -249,5 +270,17 @@ class TsonTieTest {
         assertEquals("version 4, expected version 7", assertThrows(AtomException.class, () -> {
             tie.write().invokeExact(new StringBuilder(), UUID.fromString(V4));
         }).getMessage());
+        Tie text = tie(format, String.class);
+        assertEquals(V4 + " is version 4, expected version 7", assertThrows(AtomException.class, () -> {
+            text.write().invokeExact(new StringBuilder(), V4);
+        }).getMessage());
+        assertEquals("x is not a UUID's text", assertThrows(AtomException.class, () -> {
+            text.write().invokeExact(new StringBuilder(), "x");
+        }).getMessage());
+    }
+
+    /** The version a format of one version admits, read back from the format the refusal is handed. */
+    private static long expected(UuidFormat format) {
+        return format.versions().orElseThrow().get(0);
     }
 }
