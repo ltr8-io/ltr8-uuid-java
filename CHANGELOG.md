@@ -13,7 +13,13 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release.
   with a `UuidValue` given at the read, and `readString`, each over a `CharSequence`, a range of one or a range of a
   `byte[]`, with a `tryRead` beside each and `isValid`. The writes append a `UUID`, its two halves or a `String` to a
   `StringBuilder`, or set a `UUID` or its halves into a `byte[]`, and refuse what the format's read would refuse.
-  `UuidParser`, `Uuids` and the other types are unchanged.
+- The format replaces the parser. Removed: `UuidParser` and its builder, `UuidParser.ANY` and the builder's
+  `reading`; `UuidRefusal`, whose functions answered a value, with `UuidRefusal.of` and its two function types; and
+  the static functions of `Uuids` that were a call on `UuidFormat.STANDARD`: `parse`, `tryParse` and `isValid` of
+  each input, `parser()` and `writeText`. The README's "What was removed" names what replaces each. A caller who
+  answered a refusal with a value calls `tryReadValue`, or catches what its `ReadRefusal` answers.
+- The refusals keep their reasons and indexes. `UuidParserException` keeps its name. A constraint refusal's message
+  now says "the format admits" where it said "the parser admits"; the message is not part of the contract.
 
 ## 1.0.0 - 2026-12-17
 

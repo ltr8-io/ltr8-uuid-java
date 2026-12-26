@@ -61,7 +61,7 @@ class TimestampTest {
     private static final Forms NONE = new Forms(OptionalLong.empty(), OptionalLong.empty(), Optional.empty());
 
     private static Forms forms(String text) {
-        return forms(Uuids.parse(text));
+        return forms(UuidFormat.STANDARD.readUuid(text));
     }
 
     private static Forms forms(UUID uuid) {
@@ -215,7 +215,8 @@ class TimestampTest {
      * fixed seed so that a failure repeats. A tenth of the 60-bit range is before 1970, so the sample crosses it.
      */
     private static List<UUID> timed() {
-        List<UUID> timed = new ArrayList<>(edges().map(edge -> Uuids.parse((String) edge.get()[0])).toList());
+        List<UUID> timed = new ArrayList<>(edges().map(edge -> UuidFormat.STANDARD.readUuid((String) edge.get()[0]))
+                .toList());
         Random random = new Random(9562);
         for (long version : new long[] {1, 6, 7}) {
             for (int i = 0; i < 1_000; i++) {

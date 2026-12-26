@@ -32,7 +32,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every form agrees with {@link UuidParser#scan}, the reading of one character at a time that judges every refusal:
+ * Every form agrees with {@link UuidFormat#scan}, the reading of one character at a time that judges every refusal:
  * the same value, the same refusal with the same reason, index, sequence and range, over valid texts, every
  * single-character change of them, texts of the wrong length, ranges inside larger buffers, and every kind of input.
  * Octets are held against the scan of the same octets read as Latin-1, where each is a character at its own index,
@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Test;
  */
 class ExactFormOracleTest {
 
-    private static final UuidParser<UUID> V4_OR_V7 = Uuids.parser().versions(4, 7).build();
-    private static final List<UuidParser<UUID>> PARSERS = List.of(UuidParser.ANY, V4_OR_V7);
+    private static final UuidFormat V4_OR_V7 = UuidFormat.builder().versions(4, 7).build();
+    private static final List<UuidFormat> FORMATS = List.of(UuidFormat.STANDARD, V4_OR_V7);
 
     /** Characters other than ASCII, some with a hexadecimal digit or a hyphen in their low seven or eight bits. */
     private static final String OTHERS = "\u00b0\u00c1\u00e1\u00ad\u0130\u0141\u0161\u012d\u2010\u2011\uff10\uff41"
@@ -124,38 +124,39 @@ class ExactFormOracleTest {
         return texts;
     }
 
-    /** Holds every form of both parsers to the scan for {@code text} in every padding and kind of input. */
+    /** Holds every form of both formats to the scan for {@code text} in every padding and kind of input. */
     private static void agree(String text) {
-        for (UuidParser<UUID> parser : PARSERS) {
+        for (UuidFormat format : FORMATS) {
             for (List<String> padding : PADDING) {
-                agree(parser, text, padding.get(0), padding.get(1));
+                agree(format, text, padding.get(0), padding.get(1));
             }
         }
     }
 
-    private static void agree(UuidParser<UUID> parser, String text, String before, String after) {
+    private static void agree(UuidFormat format, String text, String before, String after) {
         String buffer = before + text + after;
         int from = before.length();
         int to = from + text.length();
         Recording scanned = new Recording(buffer, from, to);
-        String expected = parser.scan(buffer, from, to, scanned, scanned);
+        String expected = scanned.scan(format, buffer);
         Supplier<String> where = () -> "\"" + text + "\" in \"" + buffer + "\"";
         for (CharSequence sequence : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer.toCharArray()))) {
             Recording recording = new Recording(sequence, from, to);
-            assertEquals(expected, parser.read(sequence, from, to, recording, recording),
+            assertEquals(expected, recording.read(format, sequence),
                     () -> where.get() + " as " + sequence.getClass().getSimpleName());
         }
         // A thrown refusal is built from the scan's answer; its stack trace makes it the slowest form, checked once.
         boolean throwing = from == 0 && to == buffer.length();
         if (throwing) {
-            assertEquals(expected, outcome(() -> parser.parse(buffer), () -> UuidParser.ANY.parse(buffer)), where);
+            assertEquals(expected, outcome(() -> format.readUuid(buffer),
+                    () -> UuidFormat.STANDARD.readUuid(buffer)), where);
         }
-        assertEquals(expected.startsWith("value"), parser.isValid(buffer, from, to), where);
-        assertEquals(value(expected), parser.tryParse(buffer, from, to), where);
+        assertEquals(expected.startsWith("value"), format.isValid(buffer, from, to), where);
+        assertEquals(value(expected), format.tryReadUuid(buffer, from, to), where);
 
-        agreeOnOctets(parser, expected, before, text, after, StandardCharsets.UTF_8, throwing, where);
+        agreeOnOctets(format, expected, before, text, after, StandardCharsets.UTF_8, throwing, where);
         if (StandardCharsets.ISO_8859_1.newEncoder().canEncode(buffer)) {
-            agreeOnOctets(parser, expected, before, text, after, StandardCharsets.ISO_8859_1, throwing, where);
+            agreeOnOctets(format, expected, before, text, after, StandardCharsets.ISO_8859_1, throwing, where);
         }
     }
 
@@ -163,7 +164,7 @@ class ExactFormOracleTest {
      * The octets of the text in {@code charset}: UTF-8 for text as it is held, Latin-1 for every octet alone, those
      * from 0x80 among them, which UTF-8 puts only after another.
      */
-    private static void agreeOnOctets(UuidParser<UUID> parser, String expected, String before, String text, String after,
+    private static void agreeOnOctets(UuidFormat format, String expected, String before, String text, String after,
             Charset charset, boolean throwing, Supplier<String> where) {
         byte[] octets = (before + text + after).getBytes(charset);
         int from = before.length();
@@ -171,30 +172,31 @@ class ExactFormOracleTest {
         int octetTo = octetFrom + text.getBytes(charset).length;
         String latin1 = new String(octets, StandardCharsets.ISO_8859_1);
         Recording scannedLatin1 = new Recording(latin1, octetFrom, octetTo);
-        String expectedOfOctets = parser.scan(latin1, octetFrom, octetTo, scannedLatin1, scannedLatin1);
+        String expectedOfOctets = scannedLatin1.scan(format, latin1);
         Recording recording = new Recording(octets, octetFrom, octetTo);
-        assertEquals(expectedOfOctets, parser.read(octets, octetFrom, octetTo, recording, recording), where);
+        assertEquals(expectedOfOctets, Answered.read(() -> ConfigurableFormatTest.options(format).readRefusal(recording)
+                .build().readValue(octets, octetFrom, octetTo, recording)), where);
         if (throwing) {
-            assertEquals(expectedOfOctets, outcome(() -> parser.parse(octets, octetFrom, octetTo),
-                    () -> UuidParser.ANY.parse(octets, octetFrom, octetTo)), where);
+            assertEquals(expectedOfOctets, outcome(() -> format.readUuid(octets, octetFrom, octetTo),
+                    () -> UuidFormat.STANDARD.readUuid(octets, octetFrom, octetTo)), where);
         }
-        assertEquals(expectedOfOctets.startsWith("value"), parser.isValid(octets, octetFrom, octetTo), where);
-        assertEquals(value(expectedOfOctets), parser.tryParse(octets, octetFrom, octetTo), where);
+        assertEquals(expectedOfOctets.startsWith("value"), format.isValid(octets, octetFrom, octetTo), where);
+        assertEquals(value(expectedOfOctets), format.tryReadUuid(octets, octetFrom, octetTo), where);
         assertEquals(expected, shifted(expectedOfOctets, from - octetFrom), where);
     }
 
     /**
-     * What a throwing parse came to, in {@link Recording}'s words: a constraint refusal holds nothing of the text, so
-     * the UUID it refused is {@code any}'s.
+     * What a throwing read came to, in {@link Recording}'s words: a constraint refusal holds nothing of the text, so
+     * the UUID it refused is {@code standard}'s.
      */
-    private static String outcome(Supplier<UUID> parse, Supplier<UUID> any) {
+    private static String outcome(Supplier<UUID> parse, Supplier<UUID> standard) {
         try {
             UUID uuid = parse.get();
             return "value " + uuid.getMostSignificantBits() + " " + uuid.getLeastSignificantBits();
         } catch (UuidSyntaxException e) {
             return "syntax " + e.reason() + " at " + e.index();
         } catch (UuidConstraintException e) {
-            UUID refused = any.get();
+            UUID refused = standard.get();
             return "constraint " + e.constraint() + " " + refused.getMostSignificantBits() + " "
                     + refused.getLeastSignificantBits();
         }
@@ -218,10 +220,23 @@ class ExactFormOracleTest {
     }
 
     /**
-     * Both functions, answering in words what each was given, and failing the test unless a refusal is handed the
-     * caller's own sequence and range, or for octets a sequence whose every character is the octet of its value.
+     * The value function and the refusal, answering in words what each was given, and failing the test unless the
+     * refusal is handed the caller's own sequence and range, or for octets a sequence whose every character is the
+     * octet of its value.
      */
-    private record Recording(Object expected, int from, int to) implements UuidValue<String>, UuidRefusal<String> {
+    private record Recording(Object expected, int from, int to) implements UuidValue<String>, ReadRefusal {
+
+        /** The scan alone of {@code text}, by a format of {@code options}'s options given this refusal. */
+        String scan(UuidFormat options, CharSequence text) {
+            UuidFormat format = ConfigurableFormatTest.options(options).readRefusal(this).build();
+            return Answered.read(() -> (String) format.scan(text, from, to, this, UuidFormat.READ));
+        }
+
+        /** Every form's read of {@code text}, the exact form first, by a format of {@code options}'s options. */
+        String read(UuidFormat options, CharSequence text) {
+            UuidFormat format = ConfigurableFormatTest.options(options).readRefusal(this).build();
+            return Answered.read(() -> format.readValue(text, from, to, this));
+        }
 
         @Override
         public String of(long most, long least) {
@@ -229,15 +244,16 @@ class ExactFormOracleTest {
         }
 
         @Override
-        public String syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
             check(text, from, to);
-            return "syntax " + reason + " at " + index;
+            return new Answered("syntax " + reason + " at " + index);
         }
 
         @Override
-        public String constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
+                long least) {
             check(text, from, to);
-            return "constraint " + constraint + " " + most + " " + least;
+            return new Answered("constraint " + constraint + " " + most + " " + least);
         }
 
         private void check(CharSequence text, int from, int to) {

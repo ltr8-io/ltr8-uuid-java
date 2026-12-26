@@ -16,18 +16,18 @@
 package io.ltr8.uuid;
 
 /**
- * Thrown by {@link UuidParser#parse}, by {@link UuidRefusal#throwing()} in any parse given it, and by
- * {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()} in any {@link UuidFormat} given them, when the
- * text, or a value written, is a UUID and the options refuse it: a different type from
+ * Thrown by {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()}, a {@link UuidFormat}'s refusals unless
+ * it is given others, when the text, or a value written, is a UUID and the format's options refuse it: a different
+ * type from
  * {@link UuidSyntaxException} so that text not of the form and a UUID outside the options are told apart.
  * {@link #constraint()} names the option; the message is for reading, and may change. It holds nothing of the text,
- * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link UuidRefusal}, whose
- * {@link UuidRefusal#constraint} is handed its halves.
+ * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link ReadRefusal}, whose
+ * {@link ReadRefusal#constraint} is handed its halves, or a {@link WriteRefusal}.
  */
 public final class UuidConstraintException extends UuidParserException {
 
     /**
-     * The option that refused the UUID, in the order a parser judges them. A minor version may add a constraint; a
+     * The option that refused the UUID, in the order a format judges them. A minor version may add a constraint; a
      * caller that matches every constraint keeps a default arm. A new kind of refusal, a new subtype of
      * {@link UuidParserException}, is a change a caller sees: it breaks a switch over that type with no {@code default}.
      */
@@ -47,8 +47,8 @@ public final class UuidConstraintException extends UuidParserException {
 
     UuidConstraintException(Constraint constraint) {
         super(switch (constraint) {
-            case VARIANTS -> "expected a UUID of a variant the parser admits";
-            case VERSIONS -> "expected a UUID of a version the parser admits";
+            case VARIANTS -> "expected a UUID of a variant the format admits";
+            case VERSIONS -> "expected a UUID of a version the format admits";
         });
         this.constraint = constraint;
     }

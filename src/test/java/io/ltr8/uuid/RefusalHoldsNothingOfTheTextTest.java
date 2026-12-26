@@ -40,22 +40,22 @@ import org.junit.jupiter.api.function.Executable;
 /**
  * A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and the text's
  * length; no accessor answers anything made from the text, the UUID among it; and it has no cause and no suppressed
- * exception. Every path is taken: text and octets, whole and ranged, of the default parser and of one built with
- * {@code UUID::new} and the throwing refusal, by the form and by a constraint.
+ * exception. Every path is taken: text and octets, whole and ranged, of a format and of one given the throwing
+ * refusals, read and written as a {@code String}, by the form and by a constraint.
  */
 class RefusalHoldsNothingOfTheTextTest {
 
-    private static final UuidParser<UUID> V7_ONLY = Uuids.parser().versions(7).build();
+    private static final UuidFormat V7_ONLY = UuidFormat.builder().versions(7).build();
 
-    private static final UuidParser<UUID> IETF = Uuids.parser().variants(UuidVariant.IETF).build();
+    private static final UuidFormat IETF = UuidFormat.builder().variants(UuidVariant.IETF).build();
 
-    /** Refused texts and the parser that refuses each, by every reason and every constraint. */
-    private static final Map<String, UuidParser<UUID>> REFUSED = Map.of(
-            "919108f7x52d1-4320-9bac-f847db4148a8", UuidParser.ANY,
-            "919108f7-52d1-4320-9bac-f847db4148ag", UuidParser.ANY,
-            "919108f7-52d\u00E9-4320-9bac-f847db4148a8", UuidParser.ANY,
-            "919108f7-52d1", UuidParser.ANY,
-            "919108f7-52d1-4320-9bac-f847db4148a8abc", UuidParser.ANY,
+    /** Refused texts and the format that refuses each, by every reason and every constraint. */
+    private static final Map<String, UuidFormat> REFUSED = Map.of(
+            "919108f7x52d1-4320-9bac-f847db4148a8", UuidFormat.STANDARD,
+            "919108f7-52d1-4320-9bac-f847db4148ag", UuidFormat.STANDARD,
+            "919108f7-52d\u00E9-4320-9bac-f847db4148a8", UuidFormat.STANDARD,
+            "919108f7-52d1", UuidFormat.STANDARD,
+            "919108f7-52d1-4320-9bac-f847db4148a8abc", UuidFormat.STANDARD,
             "919108f7-52d1-4320-9bac-f847db4148a8", V7_ONLY,
             "919108F7-52D1-4320-9BAC-F847DB4148A8", V7_ONLY,
             "919108f7-52d1-4320-1bac-f847db4148a8", IETF);
@@ -65,7 +65,7 @@ class RefusalHoldsNothingOfTheTextTest {
         Set<Reason> reasons = EnumSet.noneOf(Reason.class);
         Set<Constraint> constraints = EnumSet.noneOf(Constraint.class);
         int refusals = 0;
-        for (Map.Entry<String, UuidParser<UUID>> entry : REFUSED.entrySet()) {
+        for (Map.Entry<String, UuidFormat> entry : REFUSED.entrySet()) {
             String text = entry.getKey();
             for (RuntimeException refused : refusals(entry.getValue(), text)) {
                 assertNull(refused.getCause(), refused::getMessage);
@@ -90,7 +90,7 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
-        assertEquals(8 * 9, refusals);
+        assertEquals(8 * 10, refusals);
     }
 
     /** Every piece of three characters of the text, in either case, so that a UUID written another way is caught. */
@@ -104,25 +104,27 @@ class RefusalHoldsNothingOfTheTextTest {
         return pieces;
     }
 
-    /** {@code text} refused by every path: text and octets, whole and ranged, by the default and a bound parser. */
-    private static List<RuntimeException> refusals(UuidParser<UUID> parser, String text) {
+    /** {@code text} refused by every path: text and octets, whole and ranged, read and written. */
+    private static List<RuntimeException> refusals(UuidFormat format, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
         byte[] octets = text.getBytes(StandardCharsets.UTF_8);
         byte[] octetsBuffer = buffer.getBytes(StandardCharsets.UTF_8);
         int octetsTo = octetsBuffer.length - 1;
-        UuidParser<UUID> bound = CallerFunctionsTest.options(parser).reading(UUID::new, UuidRefusal.throwing()).build();
+        UuidFormat bound = ConfigurableFormatTest.options(format).readRefusal(ReadRefusal.throwing())
+                .writeRefusal(WriteRefusal.throwing()).build();
         List<RuntimeException> refused = new ArrayList<>();
         for (Executable parse : List.<Executable>of(
-                () -> parser.parse(text),
-                () -> parser.parse(new StringBuilder(text)),
-                () -> parser.parse(CharBuffer.wrap(text)),
-                () -> parser.parse(buffer, 2, to),
-                () -> parser.parse(octets, 0, octets.length),
-                () -> parser.parse(octetsBuffer, 2, octetsTo),
-                () -> bound.parse(text),
-                () -> bound.parse(CharBuffer.wrap(buffer), 2, to),
-                () -> bound.parse(octetsBuffer, 2, octetsTo))) {
+                () -> format.readUuid(text),
+                () -> format.readUuid(new StringBuilder(text)),
+                () -> format.readUuid(CharBuffer.wrap(text)),
+                () -> format.readUuid(buffer, 2, to),
+                () -> format.readUuid(octets, 0, octets.length),
+                () -> format.readUuid(octetsBuffer, 2, octetsTo),
+                () -> bound.readUuid(text),
+                () -> bound.readUuid(CharBuffer.wrap(buffer), 2, to),
+                () -> bound.readUuid(octetsBuffer, 2, octetsTo),
+                () -> bound.write(new StringBuilder(), text))) {
             refused.add(assertThrows(RuntimeException.class, parse, () -> text + " was not refused"));
         }
         return refused;

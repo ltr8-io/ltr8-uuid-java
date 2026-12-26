@@ -6,16 +6,17 @@ It has one, ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.l
 refused text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers that
 question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
-The value is `java.util.UUID`; the library defines no value type. `Uuids` holds static functions over `UUID` for
-what it lacks: `parse`, `tryParse` and `isValid` read RFC 9562's 36-character text and nothing else, from a
-`CharSequence`, whole or over a range, or from the octets of a range of a `byte[]`; `writeText` writes the text into
-the caller's buffer; `toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the
-family; `version` reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read
-the time of versions 1, 6 and 7. `UuidParser`, built by `Uuids.parser()`, admits only the variants and versions it is
-given, and refuses the rest with `UuidConstraintException`; its builder's `validate` reports every violation of its
-options to the caller's `UuidOptionRefusal`. The parser is generic in what a parse returns, and its builder binds
-the caller's `UuidValue` and `UuidRefusal`, which decide what is built and what a refusal answers (`reading`); a
-parser takes them nowhere else. `UuidVariant` names the four
+The value is `java.util.UUID`; the library defines no value type. `UuidFormat`, built by `UuidFormat.builder()`,
+with `UuidFormat.STANDARD` the format of no option, reads RFC 9562's 36-character text and nothing else, from a
+`CharSequence`, whole or over a range, or from the octets of a range of a `byte[]` (`readUuid`, `readValue`,
+`readString`, a `tryRead` beside each, and `isValid`), and writes it into the caller's `StringBuilder` or `byte[]`
+(`write`). It admits only the variants and versions it is given, and refuses the rest with `UuidConstraintException`;
+its builder's `validate` reports every violation of its options to the caller's `UuidOptionRefusal`. A format is not
+generic: the caller's `UuidValue` is given at the read, to `readValue`, and its builder takes a `ReadRefusal` and a
+`WriteRefusal`, which answer the exception to throw. `Uuids` holds static functions over `UUID` for what it lacks:
+`toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the family; `version`
+reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read the time
+of versions 1, 6 and 7. No function of `Uuids` reads or writes the text. `UuidVariant` names the four
 variant ranges, and `UuidSyntaxException`, with its `Reason`, is thrown for text that is not of the form. The two
 exceptions are every subtype of the sealed `UuidParserException`, so a caller's switch over it needs no default. The
 scope is parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
@@ -183,15 +184,16 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `theVariantIsReadFromTheFirstDigitOfTheFourthGroup` and of `theVariantIgnoresEveryOtherBit`, and
   `nilIsOfTheNcsCompatibleVariant`).
 - The public types and their public members are exactly those `PublicSurfaceTest` lists; `Uuids` has static members
-  alone and a private constructor, and the parser, its builder and the exceptions have no public or protected
-  constructor. No public method of `Uuids` or `UuidParser` takes a `UuidValue` or a `UuidRefusal`, and there is no
-  reader type (`PublicSurfaceTest.noReadTakesAFunctionAndNoReaderBindsThem`). The module `io.ltr8.uuid` exports the
+  alone and a private constructor, and the format, its builder and the exceptions have no public or protected
+  constructor. No public method of `Uuids` reads or writes the text or takes a `UuidValue`, and there is no parser,
+  refusal that answers a value, or reader type
+  (`PublicSurfaceTest.uuidsNeitherReadsNorWritesTheTextAndNoParserIsLeft`). The module `io.ltr8.uuid` exports the
   one package of that name and requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively
   (`PublicSurfaceTest.theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone`).
-- `parse` takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
+- A read takes ASCII hexadecimal digits alone, `0` to `9`, `a` to `f` and `A` to `F`, and never calls
   `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
   character next to each range is refused: `:`, `@`, U+0060, `g` and `G` (`ParseTest`, the cases not hexadecimal).
-- `parse` judges each character, left to right, before the length, and reports the first out of place. `LENGTH`
+- A read judges each character, left to right, before the length, and reports the first out of place. `LENGTH`
   only when every character up to the 36th is as required, at the end of a text that is short and at index 36, the
   37th character, of one that is long. So `1-2-3-4-5` is `DIGIT` at index 1, and text that starts with a brace or with
   `urn:uuid:` is `DIGIT` at index 0 (`ParseTest`, the cases of forms other software writes and of the length).
@@ -212,11 +214,11 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   at a time, which alone names a refusal. The two must agree on every input: the same value, or the same reason and
   index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
   input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
-- A character of a text is read by `UuidParser.charAt`, never by the sequence's own method, which is an interface call in
+- A character of a text is read by `UuidFormat.charAt`, never by the sequence's own method, which is an interface call in
   a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).
-- A parse copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
-  the tests beside it). In the interpreter a parse allocates what it returns and nothing else on success, and nothing
+- A read copies none of the text unless it throws a refusal (`CharSequenceInputTest.aUuidIsReadWithoutACopy` and
+  the tests beside it). In the interpreter a read allocates what it returns and nothing else on success, and nothing
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
   each is held exactly, against the same objects built by the test, and a thrown refusal to the README's figure as a
   ceiling, since a figure guards against a regression and a JDK that allocates less has made none
@@ -233,29 +235,24 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   each maximal subpart of a sequence that is no UTF-8 one, as ltr8-unicode-units counts them; the JDK's UTF-8 decoder
   is not alike, since it writes one U+FFFD for the three octets of an encoded surrogate, `ED A0 80`
   (`RefusalMessageTest.theLengthCountsTheCharactersInCodePoints`).
-- **Every method of `UuidRefusal` is required**, with no default that throws, so that a refusal written to answer
-  never throws; `UuidRefusal.of` takes one function for each (`PublicSurfaceTest`,
-  `CallerFunctionsTest.aRefusalMadeByOfNeverThrows`).
-- A configured parser judges the variant before the version, and `versions` refuses every UUID of a variant other
-  than `IETF`, which alone has a version (`ConfigurableParserTest.theVariantIsJudgedBeforeTheVersion` and
+- **A refusal of a format answers the exception to throw, and never a value**, and the format throws what it answers,
+  the same instance; every method of `ReadRefusal` and `WriteRefusal` is required (`PublicSurfaceTest`,
+  `CallerFunctionsTest.aRefusalsAnswerIsWhatTheReadThrows`, `FormatTest`).
+- A configured format judges the variant before the version, and `versions` refuses every UUID of a variant other
+  than `IETF`, which alone has a version (`ConfigurableFormatTest.theVariantIsJudgedBeforeTheVersion` and
   `versionsIsWhatRefusesEveryOtherVariantWhetherOrNotVariantsIsSet`). `validate` reports every violation in its
   order, a conflict only between two lists that each hold something, since an empty one is reported as `EMPTY`; and
   `build()` refuses exactly where it reports, with the first (`OptionRefusalTest`).
-- The caller's functions receive what the exception carries, and a constraint refusal the UUID's halves besides,
-  which no exception holds; the options are judged before the value function is called, so a refused UUID is never
-  built; what a refusal returns is the result and is not judged again (`CallerFunctionsTest`
-  `eachFunctionReceivesWhatTheExceptionCarries`, `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and
-  over octets, and `aRefusalsReturnIsTheResultAndIsNotJudged`).
-- **`tryParse` makes its value with the parser's value function and never calls its refusal**, which might throw;
-  `isValid` and `violation` call neither. The function `tryParse` hands the scan is made once, when the parser is
-  built, so a call captures nothing (`CallerFunctionsTest`
-  `tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal` and
+- The read refusal receives what the exception carries, and a constraint refusal the UUID's halves besides, which no
+  exception holds; the options are judged before the value function is called, so a refused UUID is never built
+  (`CallerFunctionsTest` `eachFunctionReceivesWhatTheExceptionCarries`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, over text and over octets).
+- **`tryReadValue` makes its value with the caller's value function and never calls the refusal**, which might throw;
+  `isValid` and `violation` call neither (`CallerFunctionsTest`
+  `tryReadValueMakesItsValueWithTheFunctionAndNeverCallsTheRefusal` and
   `theFormsThatStateAVerdictConsultNoCallersFunction`, `UuidParseAllocationTest`).
-- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
-  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked
-  (`CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`). The default pair is given by `Uuids.parser()`,
-  not held in a static field of `UuidParser`: `ANY` is built while that class is initialised, before a field declared
-  after it is set.
+- A format built is not changed by its builder, which may go on to build others
+  (`CallerFunctionsTest.aFormatBuiltIsNotChangedByItsBuilder`).
 - `OCTET_ORDER` is by the octets, unsigned, the first most significant, which is the order of the lower-case text;
   `UUID.compareTo`, the natural order, compares the halves signed and cannot be changed, and the tests hold a pair
   the two order differently (`OrderingTest`).
@@ -280,10 +277,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   (`ConversionTest`). A writer into a `byte[]` refuses an array too short from the offset before it writes anything
   (`WriteTextTest.aBufferTooShortFromTheOffsetIsRefusedBeforeAnythingIsWritten`,
   `ConversionTest.anArrayTooShortFromTheOffsetIsRefusedAndNothingIsWritten`).
-- `UuidFormat` reads as `UuidParser` reads, with the same reasons and indexes, and every case of the hub's suite runs
-  through both (`HubVectorsTest`). Its write appends the text its read gives back as the same value, and refuses what
-  that read would refuse, appending nothing then (`FormatTest`). A refusal of a format answers the exception to
-  throw and never a value; `isValid` and each `tryRead` call neither refusal (`FormatTest`
+- Every case of the hub's suite runs through `UuidFormat`'s reads and writes (`HubVectorsTest`). Its write appends
+  the text its read gives back as the same value, and refuses what that read would refuse, appending nothing then
+  (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
   `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
   and a caller outside the package binds a field's type to exact method handles on it by that rule
   (`tie.TsonTieTest`).

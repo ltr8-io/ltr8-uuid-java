@@ -16,14 +16,15 @@
 package io.ltr8.uuid;
 
 /**
- * A refusal of a parse: {@link UuidSyntaxException} for text that is not a UUID's 36-character form, and
- * {@link UuidConstraintException} for a UUID a parser's options refuse. These two are every kind there is, so a
- * caller catches this one type and switches over it with no {@code default}, the compiler checking that every kind is
- * matched; or catches {@link IllegalArgumentException}, which this extends.
+ * A refusal of a read or a write of a {@link UuidFormat}, by its default refusals: {@link UuidSyntaxException} for
+ * text that is not a UUID's 36-character form, and {@link UuidConstraintException} for a UUID a format's options
+ * refuse. These two are every kind there is, so a caller catches this one type and switches over it with no
+ * {@code default}, the compiler checking that every kind is matched; or catches {@link IllegalArgumentException},
+ * which this extends. Its name is the one released, a parse's, kept so that a caller's {@code catch} still compiles.
  *
  * <pre>{@code
  * try {
- *     parser.parse(text);
+ *     format.readUuid(text);
  * } catch (UuidParserException e) {
  *     switch (e) {
  *         case UuidSyntaxException s -> ... s.reason(), s.index() ...

@@ -16,25 +16,27 @@
 package io.ltr8.uuid;
 
 /**
- * Makes the value of a UUID a parse admits, from its two 64-bit halves: bound to a parser by
- * {@link UuidParser.Builder#reading} in place of {@link java.util.UUID}'s constructor, or given to a read of a
- * {@link UuidFormat}, {@link UuidFormat#readValue(CharSequence, UuidValue)}, so that the caller decides what is built.
- * {@code UUID::new} is one, and the default.
+ * Makes the value of a UUID a read admits, from its two 64-bit halves: given to a read of a {@link UuidFormat},
+ * {@link UuidFormat#readValue(CharSequence, UuidValue)}, in place of {@link java.util.UUID}'s constructor, so that the
+ * caller decides what is built. {@code UUID::new} is one, and what {@link UuidFormat#readUuid(CharSequence)} reads
+ * with. The format's options and refusals are on its builder; the value function is the one thing that varies from
+ * one read to another.
  *
- * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
- * never for a text it refuses; {@code tryParse} calls it as {@code parse} does, and {@code isValid} never. It takes
- * the halves and not the text, so it serves text and octets alike. A function that returns an instance it holds,
- * such as {@link Uuids#NIL} where both halves are 0, makes a parse that allocates nothing.
+ * <p>A read calls it once for a text it admits, after the text is read and the format's options are judged, and
+ * never for a text it refuses; {@code tryReadValue} calls it as {@code readValue} does, and {@code isValid} never. It
+ * takes the halves and not the text, so it serves text and octets alike. A function that returns an instance it holds,
+ * such as {@link Uuids#NIL} where both halves are 0, makes a read that allocates nothing. The writes of a format take
+ * the same halves, {@link UuidFormat#write(StringBuilder, long, long)}, so a caller's own type goes both ways.
  *
- * @param <T> the value the parse returns
+ * @param <T> the value the read returns
  */
 @FunctionalInterface
 public interface UuidValue<T> {
 
     /**
      * The value of the UUID whose most significant 64 bits are {@code most} and least significant {@code least}, as
-     * {@link java.util.UUID#UUID(long, long)} takes them. What it returns, null included, is the parse's result; a
-     * null is empty to {@code tryParse}.
+     * {@link java.util.UUID#UUID(long, long)} takes them. What it returns, null included, is the read's result; a
+     * null is empty to {@code tryReadValue}.
      */
     T of(long most, long least);
 }

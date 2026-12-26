@@ -12,13 +12,13 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Main code reads a character through {@link UuidParser#charAt} and {@link UuidFormat#charAt} alone. The sources are
- * read, since no answer shows it: a {@code charAt} on the sequence itself is right, and several times slower where a
- * program passes other sequences than a {@code String}.
+ * Main code reads a character through {@link UuidFormat#charAt} alone. The sources are read, since no answer shows
+ * it: a {@code charAt} on the sequence itself is right, and several times slower where a program passes other
+ * sequences than a {@code String}.
  */
 class CharacterReadTest {
 
-    private static final Pattern DIRECT = Pattern.compile("(?<!UuidParser|UuidFormat)\\.charAt\\(|::charAt"
+    private static final Pattern DIRECT = Pattern.compile("(?<!UuidFormat)\\.charAt\\(|::charAt"
             + "|\\.(chars|codePoints)\\(\\)|Character\\.codePoint(At|Before)\\(");
 
     @Test
@@ -34,7 +34,6 @@ class CharacterReadTest {
             }
         }
         assertEquals(List.of("UuidFormat.java: return text instanceof String string ? string.charAt(index) "
-                + ": text.charAt(index);", "UuidParser.java: return text instanceof String string ? string.charAt(index) "
                 + ": text.charAt(index);"), found);
     }
 }

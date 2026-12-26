@@ -85,7 +85,7 @@ public final class UuidFormat {
     /** What a quiet read answers for a refusal: no value function answers it. */
     private static final Object REFUSED = new Object();
     /** A read throws what the read refusal answers, a quiet read answers {@link #REFUSED}, a write throws. */
-    private static final int READ = 0;
+    static final int READ = 0;
     private static final int QUIET = 1;
     private static final int WRITE = 2;
 

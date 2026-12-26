@@ -54,7 +54,7 @@ class JdkAnswersTest {
     @ParameterizedTest
     @MethodSource("vectors")
     void toStringWritesEachVectorInLowerCase(String text) {
-        assertEquals(text.toLowerCase(Locale.ROOT), Uuids.parse(text).toString());
+        assertEquals(text.toLowerCase(Locale.ROOT), UuidFormat.STANDARD.readUuid(text).toString());
     }
 
     @Test
@@ -69,7 +69,8 @@ class JdkAnswersTest {
 
     @Test
     void toStringWritesEveryUpperCaseDigitInLowerCase() {
-        assertEquals("abcdefab-cdef-abcd-efab-cdefabcdefab", Uuids.parse("ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB").toString());
+        assertEquals("abcdefab-cdef-abcd-efab-cdefabcdefab",
+                UuidFormat.STANDARD.readUuid("ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB").toString());
     }
 
     @ParameterizedTest
@@ -79,7 +80,7 @@ class JdkAnswersTest {
             "7fffffff-ffff-ffff-7fff-ffffffffffff",
             "00000000-0000-0001-0000-000000000001"})
     void toStringWritesBackTheTextParsed(String text) {
-        assertEquals(text, Uuids.parse(text).toString());
+        assertEquals(text, UuidFormat.STANDARD.readUuid(text).toString());
     }
 
     static IntStream nibbles() {
@@ -90,56 +91,56 @@ class JdkAnswersTest {
     @MethodSource("nibbles")
     void versionIsTheRawFirstDigitOfTheThirdGroup(int version) {
         String text = "00000000-0000-" + Integer.toHexString(version) + "000-8000-000000000000";
-        assertEquals(version, Uuids.parse(text).version());
+        assertEquals(version, UuidFormat.STANDARD.readUuid(text).version());
     }
 
     @ParameterizedTest
     @MethodSource("nibbles")
     void versionIgnoresEveryOtherBit(int version) {
         String text = "ffffffff-ffff-" + Integer.toHexString(version) + "fff-ffff-ffffffffffff";
-        assertEquals(version, Uuids.parse(text).version());
+        assertEquals(version, UuidFormat.STANDARD.readUuid(text).version());
     }
 
     @ParameterizedTest
     @MethodSource("nibbles")
     void versionAnswersTheFourBitsInEveryVariantNotOnlyTheRfcs(int nibble) {
         String text = "00000000-0000-7000-" + Integer.toHexString(nibble) + "000-000000000000";
-        assertEquals(7, Uuids.parse(text).version());
+        assertEquals(7, UuidFormat.STANDARD.readUuid(text).version());
     }
 
     @Test
     void theHalvesAreTheFirstAndLastEightOctets() {
-        UUID uuid = Uuids.parse("01234567-89ab-cdef-fedc-ba9876543210");
+        UUID uuid = UuidFormat.STANDARD.readUuid("01234567-89ab-cdef-fedc-ba9876543210");
         assertEquals(0x0123456789abcdefL + " " + 0xfedcba9876543210L,
                 uuid.getMostSignificantBits() + " " + uuid.getLeastSignificantBits());
     }
 
     @Test
     void theConstructorTakesTheHalvesInThatOrder() {
-        assertEquals(Uuids.parse("01234567-89ab-cdef-fedc-ba9876543210"),
+        assertEquals(UuidFormat.STANDARD.readUuid("01234567-89ab-cdef-fedc-ba9876543210"),
                 new UUID(0x0123456789abcdefL, 0xfedcba9876543210L));
     }
 
     @Test
     void timestampThrowsForVersionSeven() {
-        UUID v7 = Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
+        UUID v7 = UuidFormat.STANDARD.readUuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
         assertThrows(UnsupportedOperationException.class, v7::timestamp);
     }
 
     @Test
     void timestampThrowsForVersionSix() {
-        UUID v6 = Uuids.parse("1EC9414C-232A-6B00-B3C8-9F6BDECED846");
+        UUID v6 = UuidFormat.STANDARD.readUuid("1EC9414C-232A-6B00-B3C8-9F6BDECED846");
         assertThrows(UnsupportedOperationException.class, v6::timestamp);
     }
 
     @Test
     void timestampOfVersionOneIsTheRawCount() {
-        assertEquals(138648505420000000L, Uuids.parse("C232AB00-9414-11EC-B3C8-9F6BDECED846").timestamp());
+        assertEquals(138648505420000000L, UuidFormat.STANDARD.readUuid("C232AB00-9414-11EC-B3C8-9F6BDECED846").timestamp());
     }
 
     @Test
     void variantIsANumber() {
-        assertEquals(2, Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F").variant());
+        assertEquals(2, UuidFormat.STANDARD.readUuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F").variant());
     }
 
     @Test

@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * The examples and test vectors of RFC 9562, each read by {@link Uuids#parse} and answered as the RFC states: the
+ * The examples and test vectors of RFC 9562, each read by {@link UuidFormat#readUuid} and answered as the RFC states: the
  * example of its section 4, the version 4 examples of section 4.2, the test vectors of Appendix A and the version 8
  * examples of Appendix B.
  */
@@ -69,13 +69,13 @@ class TestVectorTest {
     @ParameterizedTest
     @MethodSource("vectors")
     void eachVectorHasTheVersionTheRfcGivesIt(String text, int version) {
-        assertEquals(OptionalInt.of(version), Uuids.version(Uuids.parse(text)));
+        assertEquals(OptionalInt.of(version), Uuids.version(UuidFormat.STANDARD.readUuid(text)));
     }
 
     @ParameterizedTest
     @MethodSource("vectors")
     void eachVectorIsOfTheRfcsOwnVariant(String text, int version) {
-        assertEquals(UuidVariant.IETF, Uuids.variant(Uuids.parse(text)));
+        assertEquals(UuidVariant.IETF, Uuids.variant(UuidFormat.STANDARD.readUuid(text)));
     }
 
     @ParameterizedTest
@@ -84,8 +84,8 @@ class TestVectorTest {
             "1EC9414C-232A-6B00-B3C8-9F6BDECED846",
             "017F22E2-79B0-7CC3-98C4-DC0C0C07398F"})
     void theTimeBasedVectorsOfAppendixACarryTheTimeTheRfcStates(String text) {
-        assertEquals(Optional.of(VECTOR_TIME), Uuids.timestampInstant(Uuids.parse(text)));
-        assertEquals(OptionalLong.of(VECTOR_UNIX_SECONDS * 1_000L), Uuids.unixMillis(Uuids.parse(text)));
+        assertEquals(Optional.of(VECTOR_TIME), Uuids.timestampInstant(UuidFormat.STANDARD.readUuid(text)));
+        assertEquals(OptionalLong.of(VECTOR_UNIX_SECONDS * 1_000L), Uuids.unixMillis(UuidFormat.STANDARD.readUuid(text)));
     }
 
     @Test
@@ -101,7 +101,7 @@ class TestVectorTest {
             "2489E9AD-2EE2-8E00-8EC9-32D5F69181C0",
             "5c146b14-3c52-8afd-938a-375d0df1fbf6"})
     void theVectorsOfOtherVersionsCarryNoTime(String text) {
-        UUID uuid = Uuids.parse(text);
+        UUID uuid = UuidFormat.STANDARD.readUuid(text);
         assertEquals(OptionalLong.empty(), Uuids.timestampField(uuid));
         assertEquals(OptionalLong.empty(), Uuids.unixMillis(uuid));
         assertEquals(Optional.empty(), Uuids.timestampInstant(uuid));
@@ -116,7 +116,7 @@ class TestVectorTest {
     void theGregorianVectorsFieldIsTheSixtyBitCountTheRfcGives(String text) {
         long field = (VECTOR_UNIX_SECONDS + 141_427L * 86_400L) * 10_000_000L;
         assertEquals(138648505420000000L, field);
-        assertEquals(OptionalLong.of(field), Uuids.timestampField(Uuids.parse(text)));
+        assertEquals(OptionalLong.of(field), Uuids.timestampField(UuidFormat.STANDARD.readUuid(text)));
     }
 
     /** Appendix A.6 gives the field as 0x017F22E279B0, 1645557742000: the vector time's Unix seconds in milliseconds. */
@@ -124,7 +124,7 @@ class TestVectorTest {
     void theVersionSevenVectorsFieldIsTheMillisecondCountTheRfcGives() {
         assertEquals(0x017F22E279B0L, VECTOR_UNIX_SECONDS * 1_000L);
         assertEquals(OptionalLong.of(VECTOR_UNIX_SECONDS * 1_000L),
-                Uuids.timestampField(Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F")));
+                Uuids.timestampField(UuidFormat.STANDARD.readUuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F")));
     }
 
     @ParameterizedTest
@@ -134,13 +134,13 @@ class TestVectorTest {
             "00000000-0000-4000-A000-000000000000",
             "00000000-0000-4000-B000-000000000000"})
     void theFourVersionFourExamplesOfSection42AreVersionFourOfTheRfcsVariant(String text) {
-        UUID uuid = Uuids.parse(text);
+        UUID uuid = UuidFormat.STANDARD.readUuid(text);
         assertEquals(OptionalInt.of(4) + " " + UuidVariant.IETF, Uuids.version(uuid) + " " + Uuids.variant(uuid));
     }
 
     @Test
     void theOctetsOfTheSection4ExampleAreTheUnsignedIntegerTheRfcGives() {
         assertEquals(new BigInteger("329800735698586629295641978511506172918"),
-                new BigInteger(1, Uuids.toBytes(Uuids.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))));
+                new BigInteger(1, Uuids.toBytes(UuidFormat.STANDARD.readUuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))));
     }
 }

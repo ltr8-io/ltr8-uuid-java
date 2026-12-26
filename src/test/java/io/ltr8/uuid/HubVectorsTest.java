@@ -24,7 +24,6 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -34,9 +33,9 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 /**
  * The hub's conformance suite, at the commit {@code SUITE_PIN} names, every case judged through each entry point of
- * {@link Uuids}, {@link UuidParser} and {@link UuidFormat}: text whole and over a range, as a {@code String} and as a
- * {@code CharBuffer}, its UTF-8 octets over a range of a {@code byte[]}, the caller's functions, every function over
- * the value read, and each write of a format.
+ * {@link UuidFormat}: text whole and over a range, as a {@code String} and as a {@code CharBuffer}, its UTF-8 octets
+ * over a range of a {@code byte[]}, the caller's functions, each write of a format, and every function of
+ * {@link Uuids} over the value read.
  */
 class HubVectorsTest {
 
@@ -83,106 +82,12 @@ class HubVectorsTest {
         }
     }
 
-    private List<String> judge(Case c) {
-        List<String> differences = new ArrayList<>(parsed(c));
-        differences.addAll(formatted(c));
-        return differences;
-    }
-
-    private List<String> parsed(Case c) {
-        UuidParser.Builder<UUID> builder = Uuids.parser();
-        if (c.option("variants") instanceof List<?> names) {
-            builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
-        }
-        if (c.option("versions") instanceof List<?> numbers) {
-            builder.versions(numbers.stream().mapToLong(HubSuite::longValue).toArray());
-        }
-        List<String> violations = new ArrayList<>();
-        builder.validate((option, violation, other, value) -> violations.add(option + " " + violation));
-        UuidParser<UUID> parser;
-        try {
-            parser = builder.build();
-        } catch (IllegalArgumentException e) {
-            if (c.refused() != null && c.refused().options()) {
-                return violations.isEmpty() ? List.of("build refused, and validate reported nothing") : List.of();
-            }
-            return List.of("building the parser was refused: " + e.getMessage());
-        }
-        if (c.refused() != null && c.refused().options()) {
-            return List.of("the parser was built, and the case refuses its options");
-        }
-        if (!violations.isEmpty()) {
-            return List.of("validate reported " + violations + " for options a parser was built with");
-        }
-        List<String> differences = new ArrayList<>();
-        if (c.value() != null) {
-            Map<?, ?> value = (Map<?, ?>) c.value();
-            UUID uuid = uuidOf(value);
-            written(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits(), c.written(), differences);
-            return differences;
-        }
-        boolean defaults = c.options() == null;
-        List<Read> reads = new ArrayList<>();
-        if (c.input() != null) {
-            String text = c.input();
-            String buffer = BEFORE + text + AFTER;
-            int from = BEFORE.length();
-            int to = from + text.length();
-            reads.add(new Read("parser.parse(String)", text, 0, false, () -> parser.parse(text)));
-            reads.add(new Read("parser.parse(CharBuffer)", text, 0, false,
-                    () -> parser.parse(CharBuffer.wrap(text))));
-            reads.add(new Read("parser.parse(String, from, to)", text, from, false,
-                    () -> parser.parse(buffer, from, to)));
-            UuidParser<UUID> bound = builder.reading(UUID::new, UuidRefusal.throwing()).build();
-            reads.add(new Read("parser reading(UUID::new, throwing()).parse(String)", text, 0, false,
-                    () -> bound.parse(text)));
-            if (defaults) {
-                reads.add(new Read("Uuids.parse(String)", text, 0, false, () -> Uuids.parse(text)));
-                reads.add(new Read("Uuids.parse(StringBuilder, from, to)", text, from, false,
-                        () -> Uuids.parse(new StringBuilder(buffer), from, to)));
-            }
-            same("parser.isValid", parser.isValid(text), c.accepted() != null, differences);
-            same("parser.isValid(from, to)", parser.isValid(buffer, from, to), c.accepted() != null, differences);
-            present("parser.tryParse", parser.tryParse(text), c, differences);
-            present("parser.tryParse(from, to)", parser.tryParse(buffer, from, to), c, differences);
-            functions("parser reading(value, refusal) of text", c, text, 0, false, builder, p -> p.parse(text),
-                    p -> p.tryParse(text), differences);
-            if (defaults) {
-                same("Uuids.isValid", Uuids.isValid(text), c.accepted() != null, differences);
-                present("Uuids.tryParse", Uuids.tryParse(text), c, differences);
-            }
-            if (!lone(text)) {
-                octets("UTF-8", text.getBytes(StandardCharsets.UTF_8), text, parser, builder, defaults, c, reads,
-                        differences);
-            }
-        } else {
-            octets("octets", c.octets(), null, parser, builder, defaults, c, reads, differences);
-        }
-        for (Read read : reads) {
-            read.judge(c, differences);
-        }
-        if (c.accepted() != null) {
-            values(c, differences);
-            Optional<Constraint> broken = parser.violation(uuidOf((Map<?, ?>) c.accepted()));
-            if (broken.isPresent()) {
-                differences.add("parser.violation named " + broken.get() + " of a UUID the options admit");
-            }
-        } else if (c.refused().constraint() != null) {
-            UUID uuid = Uuids.parse(c.input() != null ? c.input() : new String(c.octets(), StandardCharsets.UTF_8));
-            Optional<Constraint> broken = parser.violation(uuid);
-            if (broken.map(b -> !named(b, c)).orElse(true)) {
-                differences.add(HubSuite.differs("parser.violation", c.refused().constraint(), broken));
-            }
-        }
-        return differences;
-    }
-
     /**
      * The case through a format of its options: built and refused as the case says, every read of each input, the
      * read refusal and the value function handed what the exception carries, the quiet forms, and each write: of the
      * value, of its halves and of the text, read back by the same format, and refused where its read refuses.
      */
-    private static List<String> formatted(Case c) {
+    private List<String> judge(Case c) {
         UuidFormat.Builder builder = UuidFormat.builder();
         if (c.option("variants") instanceof List<?> names) {
             builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
@@ -212,6 +117,9 @@ class HubVectorsTest {
         if (c.value() != null) {
             UUID uuid = uuidOf((Map<?, ?>) c.value());
             formatWritten(format, uuid, c.written(), differences);
+            if (!uuid.toString().equals(c.written())) {
+                differences.add(HubSuite.differs("UUID.toString", c.written(), uuid.toString()));
+            }
             return differences;
         }
         Recorded recorded = new Recorded();
@@ -228,9 +136,10 @@ class HubVectorsTest {
                     () -> format.readUuid(CharBuffer.wrap(text))));
             reads.add(new Read("format.readUuid(String, from, to)", text, from, false,
                     () -> format.readUuid(buffer, from, to)));
+            // The text answered is read by the JDK, so that a refused text answered as it was is seen accepted.
             reads.add(new Read("format.readString(String)", text, 0, false, () -> {
                 String read = format.readString(text);
-                return read == text ? format.readUuid(read) : null;
+                return read == text ? UUID.fromString(read) : Uuids.NIL;
             }));
             reads.add(new Read("format.readValue(StringBuilder, from, to)", text, from, false,
                     () -> format.readValue(new StringBuilder(buffer), from, to, UUID::new)));
@@ -262,6 +171,7 @@ class HubVectorsTest {
             read.judge(c, differences);
         }
         if (accepts) {
+            values(c, differences);
             UUID uuid = uuidOf((Map<?, ?>) c.accepted());
             format.violation(uuid).ifPresent(broken -> differences.add("format.violation named " + broken
                     + " of a UUID the options admit"));
@@ -317,7 +227,7 @@ class HubVectorsTest {
         reads.add(new Read("format.readValue(byte[] " + kind + ", from, to)", text, from, true,
                 () -> format.readValue(buffer, from, to, UUID::new)));
         reads.add(new Read("format.readString(byte[] " + kind + ", from, to)", text, from, true,
-                () -> format.readUuid(format.readString(buffer, from, to))));
+                () -> UUID.fromString(format.readString(buffer, from, to))));
         same("format.isValid(byte[] " + kind + ")", format.isValid(buffer, from, to), accepts, differences);
         present("format.tryReadUuid(byte[] " + kind + ")", format.tryReadUuid(buffer, from, to), c, differences);
         present("format.tryReadValue(byte[] " + kind + ")", format.tryReadValue(buffer, from, to, UUID::new), c,
@@ -412,45 +322,6 @@ class HubVectorsTest {
         }
     }
 
-    /** The octets, whole and over a range of a larger array; an index of the case counts octets of them. */
-    private static void octets(String kind, byte[] octets, String text, UuidParser<UUID> parser,
-                               UuidParser.Builder<UUID> builder, boolean defaults, Case c, List<Read> reads,
-                               List<String> differences) {
-        byte[] buffer = new byte[octets.length + 5];
-        buffer[0] = 'x';
-        buffer[1] = 'y';
-        System.arraycopy(octets, 0, buffer, 2, octets.length);
-        buffer[buffer.length - 3] = '0';
-        buffer[buffer.length - 2] = '-';
-        buffer[buffer.length - 1] = '0';
-        int from = 2;
-        int to = from + octets.length;
-        boolean accepts = c.accepted() != null;
-        reads.add(new Read("parser.parse(byte[] " + kind + ", 0, length)", text, 0, true,
-                () -> parser.parse(octets, 0, octets.length)));
-        same("parser.isValid(byte[] " + kind + ", 0, length)", parser.isValid(octets, 0, octets.length), accepts,
-                differences);
-        present("parser.tryParse(byte[] " + kind + ", 0, length)", parser.tryParse(octets, 0, octets.length), c,
-                differences);
-        functions("parser reading(value, refusal) of byte[] " + kind + ", 0, length", c, text, 0, true, builder,
-                p -> p.parse(octets, 0, octets.length), p -> p.tryParse(octets, 0, octets.length), differences);
-        reads.add(new Read("parser.parse(byte[] " + kind + ", from, to)", text, from, true,
-                () -> parser.parse(buffer, from, to)));
-        if (defaults) {
-            reads.add(new Read("Uuids.parse(byte[] " + kind + ", 0, length)", text, 0, true,
-                    () -> Uuids.parse(octets, 0, octets.length)));
-            same("Uuids.isValid(byte[] " + kind + ", 0, length)", Uuids.isValid(octets, 0, octets.length), accepts,
-                    differences);
-            reads.add(new Read("Uuids.parse(byte[] " + kind + ", from, to)", text, from, true,
-                    () -> Uuids.parse(buffer, from, to)));
-            same("Uuids.isValid(byte[] " + kind + ")", Uuids.isValid(buffer, from, to), accepts, differences);
-        }
-        same("parser.isValid(byte[] " + kind + ")", parser.isValid(buffer, from, to), accepts, differences);
-        present("parser.tryParse(byte[] " + kind + ")", parser.tryParse(buffer, from, to), c, differences);
-        functions("parser reading(value, refusal) of byte[] " + kind, c, text, from, true, builder,
-                p -> p.parse(buffer, from, to), p -> p.tryParse(buffer, from, to), differences);
-    }
-
     /**
      * One raising entry point. {@code text} is the text the case reads, whose code-point index the port's is turned
      * into, or null where the read is of octets, whose index the case states as it is.
@@ -507,52 +378,6 @@ class HubVectorsTest {
         return refused.reason() + " at " + (octets ? "octet " : "") + index;
     }
 
-    /**
-     * The caller's functions, bound to a parser of the case's options: they receive what the exception would carry,
-     * and build nothing for a refusal; its {@code tryParse} never calls the refusal.
-     */
-    private static void functions(String name, Case c, String text, int offset, boolean octets,
-                                  UuidParser.Builder<UUID> options, Function<UuidParser<UUID>, UUID> parse,
-                                  Function<UuidParser<UUID>, Optional<UUID>> tryParse, List<String> differences) {
-        Object[] got = new Object[1];
-        UuidRefusal<UUID> refusal = new UuidRefusal<>() {
-            @Override
-            public UUID syntax(CharSequence t, int from, int to, Reason reason, int index) {
-                got[0] = new Syntax(reason, index);
-                return null;
-            }
-
-            @Override
-            public UUID constraint(CharSequence t, int from, int to, Constraint constraint, long most, long least) {
-                got[0] = constraint;
-                return new UUID(most, least);
-            }
-        };
-        UuidParser<UUID> bound = options.reading(UUID::new, refusal).build();
-        Optional<UUID> tried = tryParse.apply(bound);
-        if (got[0] != null) {
-            differences.add(name + ": tryParse called the refusal");
-        }
-        if (tried.isPresent() != (c.accepted() != null)) {
-            differences.add(name + ": tryParse answered " + tried + ", expected " + expected(c));
-        }
-        UUID read = parse.apply(bound);
-        if (got[0] instanceof Syntax syntax) {
-            String answered = answered(c, text, offset, octets, syntax);
-            if (answered != null) {
-                differences.add(name + " refused " + answered + ", expected " + expected(c));
-            }
-        } else if (got[0] instanceof Constraint constraint) {
-            if (!named(constraint, c)) {
-                differences.add(name + " refused the constraint " + constraint + ", expected " + expected(c));
-            }
-        } else if (c.accepted() == null) {
-            differences.add(name + " accepted " + read + ", expected " + expected(c));
-        } else if (!Objects.equals(read, uuidOf((Map<?, ?>) c.accepted()))) {
-            differences.add(HubSuite.differs(name + " read", expectedUuid(c), String.valueOf(read)));
-        }
-    }
-
     /** Whether the constraint is the case's: a port names it as its option, in the port's own casing. */
     private static boolean named(Constraint constraint, Case c) {
         return c.refused() != null && c.refused().constraint() != null
@@ -603,23 +428,8 @@ class HubVectorsTest {
         if (!Uuids.ofBytes(octets).equals(uuid) || !Uuids.ofBytes(into, 3).equals(uuid)) {
             differences.add("Uuids.ofBytes did not read " + HexFormat.of().formatHex(octets) + " as " + uuid);
         }
-        written(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits(), c.written(), differences);
-    }
-
-    private static void written(long most, long least, String expected, List<String> differences) {
-        byte[] destination = new byte[40];
-        int end = Uuids.writeText(most, least, destination, 2);
-        String inArray = new String(destination, 2, end - 2, StandardCharsets.US_ASCII);
-        if (end != 38 || !inArray.equals(expected)) {
-            differences.add(HubSuite.differs("Uuids.writeText(byte[])", expected, inArray));
-        }
-        StringBuilder builder = new StringBuilder("ab");
-        Uuids.writeText(most, least, builder);
-        if (!builder.toString().equals("ab" + expected)) {
-            differences.add(HubSuite.differs("Uuids.writeText(StringBuilder)", "ab" + expected, builder.toString()));
-        }
-        if (!new UUID(most, least).toString().equals(expected)) {
-            differences.add(HubSuite.differs("UUID.toString", expected, new UUID(most, least).toString()));
+        if (!uuid.toString().equals(c.written())) {
+            differences.add(HubSuite.differs("UUID.toString", c.written(), uuid.toString()));
         }
     }
 

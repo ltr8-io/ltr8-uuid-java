@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * {@link UuidParser.Builder#validate}: every violation of the options, in the order it documents, with the option, the
+ * {@link UuidFormat.Builder#validate}: every violation of the options, in the order it documents, with the option, the
  * code, the other option and the value; and {@code build()} refusing exactly where it reports one, with the first.
  */
 class OptionRefusalTest {
@@ -86,8 +86,8 @@ class OptionRefusalTest {
     }
 
     /** Each option set where it is not null, so that an unset option and an empty one are told apart. */
-    private static UuidParser.Builder<UUID> builder(List<UuidVariant> variants, long[] versions) {
-        UuidParser.Builder<UUID> builder = Uuids.parser();
+    private static UuidFormat.Builder builder(List<UuidVariant> variants, long[] versions) {
+        UuidFormat.Builder builder = UuidFormat.builder();
         if (variants != null) {
             builder.variants(variants);
         }
@@ -108,7 +108,7 @@ class OptionRefusalTest {
     @MethodSource("optionSets")
     void buildRefusesExactlyWhereValidateReportsWithTheFirst(String name, List<UuidVariant> variants, long[] versions,
             List<Refused> expected) {
-        UuidParser.Builder<UUID> builder = builder(variants, versions);
+        UuidFormat.Builder builder = builder(variants, versions);
         if (expected.isEmpty()) {
             builder.build();
             return;
@@ -117,16 +117,16 @@ class OptionRefusalTest {
         Refused first = expected.getFirst();
         assertEquals(switch (first.violation()) {
             case EMPTY -> first.option().name().toLowerCase(java.util.Locale.ROOT)
-                    + " is empty, so the parser would admit nothing";
+                    + " is empty, so the format would admit nothing";
             case OUT_OF_RANGE -> "versions holds " + first.value() + ", outside 0-15, the versions a UUID can have";
             case CONFLICT -> "versions is set and variants " + variants + " does not hold IETF, the only variant in "
-                    + "which a UUID has a version, so the parser would admit nothing";
+                    + "which a UUID has a version, so the format would admit nothing";
         }, e.getMessage());
     }
 
     @Test
     void aNullRefusalIsRefused() {
-        assertEquals("refusal", assertThrows(NullPointerException.class, () -> Uuids.parser().validate(null))
+        assertEquals("refusal", assertThrows(NullPointerException.class, () -> UuidFormat.builder().validate(null))
                 .getMessage());
     }
 }

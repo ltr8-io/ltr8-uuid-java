@@ -29,8 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * {@link Uuids#parse} accepts the 36-character form and nothing else, and refuses everything else with the reason and
- * index of the first character out of place, or the length where every character up to the 36th is as required.
+ * {@link UuidFormat#readUuid} accepts the 36-character form and nothing else, and refuses everything else with the
+ * reason and index of the first character out of place, or the length where every character up to the 36th is as
+ * required.
  */
 class ParseTest {
 
@@ -38,25 +39,27 @@ class ParseTest {
 
     @Test
     void readsTheBitsOfEachGroupInOrder() {
-        UUID uuid = Uuids.parse("01234567-89ab-cdef-0123-456789abcdef");
+        UUID uuid = UuidFormat.STANDARD.readUuid("01234567-89ab-cdef-0123-456789abcdef");
         assertEquals(0x0123456789abcdefL + " " + 0x0123456789abcdefL,
                 uuid.getMostSignificantBits() + " " + uuid.getLeastSignificantBits());
     }
 
     @Test
     void acceptsUpperCaseDigits() {
-        assertEquals(Uuids.parse(VALID), Uuids.parse("F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6"));
+        assertEquals(UuidFormat.STANDARD.readUuid(VALID),
+                UuidFormat.STANDARD.readUuid("F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6"));
     }
 
     @Test
     void acceptsMixedCaseDigits() {
-        assertEquals(Uuids.parse(VALID), Uuids.parse("F81d4FAE-7dEc-11D0-a765-00A0c91E6bF6"));
+        assertEquals(UuidFormat.STANDARD.readUuid(VALID),
+                UuidFormat.STANDARD.readUuid("F81d4FAE-7dEc-11D0-a765-00A0c91E6bF6"));
     }
 
     @Test
     void acceptsEveryHexadecimalDigitInEitherCase() {
-        assertEquals(Uuids.parse("01234567-89ab-cdef-abcd-ef0123456789"),
-                Uuids.parse("01234567-89AB-CDEF-ABCD-EF0123456789"));
+        assertEquals(UuidFormat.STANDARD.readUuid("01234567-89ab-cdef-abcd-ef0123456789"),
+                UuidFormat.STANDARD.readUuid("01234567-89AB-CDEF-ABCD-EF0123456789"));
     }
 
     static Stream<Arguments> refusals() {
@@ -114,7 +117,7 @@ class ParseTest {
     @ParameterizedTest
     @MethodSource("refusals")
     void refusesWithTheReasonAndIndexOfTheFirstFault(String text, Reason reason, int index) {
-        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text));
+        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> UuidFormat.STANDARD.readUuid(text));
         assertEquals(reason + " " + index, e.reason() + " " + e.index());
     }
 
@@ -125,7 +128,7 @@ class ParseTest {
     @Test
     void thirtyFiveCharactersThenOneOutsideTheBasicMultilingualPlaneAreRefusedForTheDigit() {
         String text = "f81d4fae-7dec-11d0-a765-00a0c91e6bf\uD835\uDFCF";
-        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text));
+        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> UuidFormat.STANDARD.readUuid(text));
         assertEquals("37 36 DIGIT 35",
                 text.length() + " " + text.codePointCount(0, text.length()) + " " + e.reason() + " " + e.index());
     }
@@ -133,17 +136,17 @@ class ParseTest {
     @Test
     void refusesTheShortGroupsJavaUtilUuidAccepts() {
         assertEquals("00000001-0002-0003-0004-000000000005", UUID.fromString("1-2-3-4-5").toString());
-        assertThrows(UuidSyntaxException.class, () -> Uuids.parse("1-2-3-4-5"));
+        assertThrows(UuidSyntaxException.class, () -> UuidFormat.STANDARD.readUuid("1-2-3-4-5"));
     }
 
     @Test
     void aRefusalIsAnIllegalArgumentException() {
-        assertThrows(IllegalArgumentException.class, () -> Uuids.parse("not a uuid"));
+        assertThrows(IllegalArgumentException.class, () -> UuidFormat.STANDARD.readUuid("not a uuid"));
     }
 
     @Test
     void nullIsANullPointerExceptionNamingTheArgument() {
-        NullPointerException e = assertThrows(NullPointerException.class, () -> Uuids.parse(null));
+        NullPointerException e = assertThrows(NullPointerException.class, () -> UuidFormat.STANDARD.readUuid(null));
         assertEquals("text", e.getMessage());
     }
 }
