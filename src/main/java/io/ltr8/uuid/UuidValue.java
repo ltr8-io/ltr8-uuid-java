@@ -17,8 +17,9 @@ package io.ltr8.uuid;
 
 /**
  * Makes the value of a UUID a parse admits, from its two 64-bit halves: bound to a parser by
- * {@link UuidParser.Builder#reading} in place of {@link java.util.UUID}'s constructor, so that the caller decides what
- * is built. {@code UUID::new} is one, and the default.
+ * {@link UuidParser.Builder#reading} in place of {@link java.util.UUID}'s constructor, or given to a read of a
+ * {@link UuidFormat}, {@link UuidFormat#readValue(CharSequence, UuidValue)}, so that the caller decides what is built.
+ * {@code UUID::new} is one, and the default.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
  * never for a text it refuses; {@code tryParse} calls it as {@code parse} does, and {@code isValid} never. It takes

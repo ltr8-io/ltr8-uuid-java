@@ -17,7 +17,8 @@
  * UUIDs, the Universally Unique Identifiers of RFC 9562: values of 128 bits, written as 32 hexadecimal digits in five
  * groups separated by hyphens. The value is {@link java.util.UUID}, and {@link io.ltr8.uuid.Uuids} holds the functions
  * it lacks: text read strictly, the 16 octets both ways, their order, the variant as a family, the version where the
- * variant gives it one and the time a time-based UUID carries.
+ * variant gives it one and the time a time-based UUID carries. {@link io.ltr8.uuid.UuidFormat} reads and writes the
+ * text under one set of options.
  *
  * <h2>Conformance to RFC 9562</h2>
  *

@@ -3,6 +3,18 @@
 What each version of `ltr8-uuid` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch is
 this port's own.
 
+## Unreleased
+
+An experiment for ltr8-io/ltr8-io-standards#99, not for release.
+
+- `UuidFormat` reads RFC 9562's text and writes it under one set of options, built by `UuidFormat.builder()`, with
+  `UuidFormat.STANDARD` the format of none. Its builder takes `variants` and `versions` as the parser's does, and a
+  `ReadRefusal` and a `WriteRefusal`, each answering the exception to throw. The reads are `readUuid`, `readValue`
+  with a `UuidValue` given at the read, and `readString`, each over a `CharSequence`, a range of one or a range of a
+  `byte[]`, with a `tryRead` beside each and `isValid`. The writes append a `UUID`, its two halves or a `String` to a
+  `StringBuilder`, or set a `UUID` or its halves into a `byte[]`, and refuse what the format's read would refuse.
+  `UuidParser`, `Uuids` and the other types are unchanged.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads, writes and inspects the UUIDs of RFC 9562, and makes none. The value is

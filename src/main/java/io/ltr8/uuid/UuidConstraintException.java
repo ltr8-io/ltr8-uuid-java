@@ -16,8 +16,9 @@
 package io.ltr8.uuid;
 
 /**
- * Thrown by {@link UuidParser#parse}, and by {@link UuidRefusal#throwing()} in any parse given it, when the text is
- * a UUID and the parser's options refuse it: a different type from
+ * Thrown by {@link UuidParser#parse}, by {@link UuidRefusal#throwing()} in any parse given it, and by
+ * {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()} in any {@link UuidFormat} given them, when the
+ * text, or a value written, is a UUID and the options refuse it: a different type from
  * {@link UuidSyntaxException} so that text not of the form and a UUID outside the options are told apart.
  * {@link #constraint()} names the option; the message is for reading, and may change. It holds nothing of the text,
  * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link UuidRefusal}, whose

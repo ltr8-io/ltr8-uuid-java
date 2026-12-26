@@ -280,4 +280,11 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   (`ConversionTest`). A writer into a `byte[]` refuses an array too short from the offset before it writes anything
   (`WriteTextTest.aBufferTooShortFromTheOffsetIsRefusedBeforeAnythingIsWritten`,
   `ConversionTest.anArrayTooShortFromTheOffsetIsRefusedAndNothingIsWritten`).
+- `UuidFormat` reads as `UuidParser` reads, with the same reasons and indexes, and every case of the hub's suite runs
+  through both (`HubVectorsTest`). Its write appends the text its read gives back as the same value, and refuses what
+  that read would refuse, appending nothing then (`FormatTest`). A refusal of a format answers the exception to
+  throw and never a value; `isValid` and each `tryRead` call neither refusal (`FormatTest`
+  `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
+  and a caller outside the package binds a field's type to exact method handles on it by that rule
+  (`tie.TsonTieTest`).
 - Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.

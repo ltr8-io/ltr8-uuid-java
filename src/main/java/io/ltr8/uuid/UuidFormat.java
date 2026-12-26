@@ -1,0 +1,821 @@
+/*
+ * Copyright (c) 2026, Litterat Pty Ltd. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.ltr8.uuid;
+
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidOptionRefusal.Option;
+import io.ltr8.uuid.UuidOptionRefusal.Violation;
+import io.ltr8.uuid.UuidSyntaxException.Reason;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Reads a UUID from RFC 9562's 36-character text and writes one to it, under one set of options: made by
+ * {@link #builder()}, and {@link #STANDARD} where no option is set. Immutable, and safe to share between threads where
+ * its refusals are.
+ *
+ * <p>The text is exactly 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits separated by single hyphens.
+ * A digit is {@code 0} to {@code 9}, {@code a} to {@code f} or {@code A} to {@code F}, and the cases may be mixed.
+ * Nothing else is read: no braces, no {@code urn:uuid:} prefix, no form without hyphens, no space before or after, no
+ * group shorter or longer than its place, and no digit of another script. {@link UUID#fromString} accepts some of
+ * those, {@code 1-2-3-4-5} among them. Each character is judged, left to right, before the length, and a refusal
+ * names the first out of place.
+ *
+ * <p>A UUID read is judged against the options in the order {@link Constraint} declares: its variant must be one of
+ * {@code variants} where that list is set, and, where {@code versions} is set, of the {@link UuidVariant#IETF}
+ * variant, the only one in which a UUID has a version; then its version must be one of {@code versions}. So a
+ * {@code versions} constraint refuses a UUID of any other variant whether or not {@code variants} is set,
+ * {@link Uuids#NIL} and {@link Uuids#MAX} among them.
+ *
+ * <p>Each read is named for what it answers: {@link #readUuid}, a {@link UUID}; {@link #readString}, the text as
+ * given; and {@link #readValue(CharSequence, UuidValue)}, what the caller's value function makes of the two halves,
+ * given at the read. A refused read throws what the format's {@link ReadRefusal} answers. {@code tryRead} and its
+ * siblings answer empty in place of refusing, and {@link #isValid} a boolean; neither calls the refusal, and neither
+ * makes an exception. Each read takes a whole {@link CharSequence}, a range {@code [from, to)} of one, or a range of
+ * the octets of a {@code byte[]}, as ASCII or UTF-8, read in place; a refusal's index is into the sequence or array
+ * given, not into the range, and over octets counts octets.
+ *
+ * <p>A write appends to a {@link StringBuilder}, or sets into a {@code byte[]} from an offset, the text that a read of
+ * this format gives back as the same value: RFC 9562's form in lower case, the same as {@link UUID#toString()}. It
+ * refuses a UUID the options refuse, through the format's {@link WriteRefusal}, and the sink is then as it was. A
+ * write of a {@code String} appends it as given, where {@link #readString} reads it.
+ *
+ * <p>Text is read in place by index: a read copies none of it, a {@code String} included, unless a refusal is thrown
+ * or the read answers a {@code String}. The text must not change during a call, and nothing retains it after the call
+ * returns.
+ */
+public final class UuidFormat {
+
+    private static final int VERSIONS = 16;
+    private static final int LENGTH = 36;
+    /** The value of each hexadecimal digit of ASCII, by its code; -1 for every other character. */
+    private static final byte[] NIBBLES = new byte[128];
+    private static final byte[] DIGITS = "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
+
+    static {
+        Arrays.fill(NIBBLES, (byte) -1);
+        for (int digit = 0; digit < 16; digit++) {
+            NIBBLES[Character.forDigit(digit, 16)] = (byte) digit;
+            NIBBLES[Character.toUpperCase(Character.forDigit(digit, 16))] = (byte) digit;
+        }
+    }
+
+    private static final UuidValue<UUID> UUID_VALUE = UUID::new;
+    private static final UuidValue<Boolean> ADMITTED = (most, least) -> Boolean.TRUE;
+    /** What a quiet read answers for a refusal: no value function answers it. */
+    private static final Object REFUSED = new Object();
+    /** A read throws what the read refusal answers, a quiet read answers {@link #REFUSED}, a write throws. */
+    private static final int READ = 0;
+    private static final int QUIET = 1;
+    private static final int WRITE = 2;
+
+    /** The format of every UUID: no option set, and the library's refusals. */
+    public static final UuidFormat STANDARD = builder().build();
+
+    private final List<UuidVariant> variants;
+    private final List<Integer> versions;
+    /** The admitted variants as bits by ordinal, and the admitted versions as bits by value; 0 admits every one. */
+    private final int variantBits;
+    private final int versionBits;
+    private final ReadRefusal readRefusal;
+    private final WriteRefusal writeRefusal;
+
+    /** From a builder {@link Builder#validate} has found nothing wrong with, so every version fits an {@code int}. */
+    private UuidFormat(Builder builder) {
+        this.variants = builder.variants == null ? List.of() : builder.variants;
+        this.versions = builder.versions == null ? List.of()
+                : builder.versions.stream().map(Math::toIntExact).toList();
+        this.versionBits = bits(versions.stream().mapToInt(Integer::intValue).toArray());
+        this.variantBits = bits(variants.stream().mapToInt(UuidVariant::ordinal).toArray());
+        this.readRefusal = builder.readRefusal;
+        this.writeRefusal = builder.writeRefusal;
+    }
+
+    private static int bits(int[] values) {
+        int bits = 0;
+        for (int value : values) {
+            bits |= 1 << value;
+        }
+        return bits;
+    }
+
+    /**
+     * A builder of RFC 9562's text, no option set, and the library's refusals. A format with no option set admits
+     * every UUID, as {@link #STANDARD} does.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    // The reads of a UUID.
+
+    /** As {@link #readUuid(CharSequence, int, int)}, of the whole of {@code text}. */
+    public UUID readUuid(CharSequence text) {
+        return readUuid(text, 0, length(text));
+    }
+
+    /**
+     * The UUID {@code [from, to)} of {@code text} names, if the options admit it.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a {@link UuidSyntaxException}
+     *         where the text is not a UUID's 36-character form, naming the first character out of place, or the
+     *         length where every character up to the 36th is as the form requires, and a
+     *         {@link UuidConstraintException} where it is one and an option refuses it
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public UUID readUuid(CharSequence text, int from, int to) {
+        return (UUID) read(checked(text, from, to), from, to, UUID_VALUE, READ);
+    }
+
+    /**
+     * As {@link #readUuid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as ASCII or
+     * UTF-8, read in place. A refusal's index counts octets into {@code text}; every octet before it is an ASCII
+     * character, so it counts characters too. The refusal is handed the octets as a {@link CharSequence} whose every
+     * character is the octet of its value.
+     */
+    public UUID readUuid(byte[] text, int from, int to) {
+        return (UUID) read(checked(text, from, to), from, to, UUID_VALUE, READ);
+    }
+
+    /** As {@link #tryReadUuid(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<UUID> tryReadUuid(CharSequence text) {
+        return tryReadUuid(text, 0, length(text));
+    }
+
+    /**
+     * The UUID {@link #readUuid(CharSequence, int, int)} would answer, or empty where it would refuse the text. The
+     * refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<UUID> tryReadUuid(CharSequence text, int from, int to) {
+        return optional(read(checked(text, from, to), from, to, UUID_VALUE, QUIET));
+    }
+
+    /** As {@link #tryReadUuid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<UUID> tryReadUuid(byte[] text, int from, int to) {
+        return optional(read(checked(text, from, to), from, to, UUID_VALUE, QUIET));
+    }
+
+    // The reads by a value function.
+
+    /** As {@link #readValue(CharSequence, int, int, UuidValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, UuidValue<T> value) {
+        return readValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@code value} makes of the halves of the UUID {@code [from, to)} of {@code text} names, if the options admit
+     * it. The options are judged before {@code value} is called, once, so a refused UUID is never made; what it returns
+     * or throws is the read's, null included.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T readValue(CharSequence text, int from, int to, UuidValue<T> value) {
+        return (T) read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), READ);
+    }
+
+    /** As {@link #readValue(CharSequence, int, int, UuidValue)}, of the octets {@code [from, to)} of {@code text}. */
+    @SuppressWarnings("unchecked")
+    public <T> T readValue(byte[] text, int from, int to, UuidValue<T> value) {
+        return (T) read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), READ);
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, UuidValue)}, of the whole of {@code text}. */
+    public <T> Optional<T> tryReadValue(CharSequence text, UuidValue<T> value) {
+        return tryReadValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@link #readValue(CharSequence, int, int, UuidValue)} would answer, or empty where it would refuse the
+     * text; a value function's null is empty too. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, UuidValue<T> value) {
+        return optional(read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, UuidValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, UuidValue<T> value) {
+        return optional(read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
+    }
+
+    // The reads of the text as given.
+
+    /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public String readString(CharSequence text) {
+        return readString(text, 0, length(text));
+    }
+
+    /**
+     * The text {@code [from, to)} of {@code text}, as given, if {@link #readUuid(CharSequence, int, int)} would read
+     * it: judged by every option, and refused as that read refuses it. Its digits keep the case they were given in.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public String readString(CharSequence text, int from, int to) {
+        read(checked(text, from, to), from, to, ADMITTED, READ);
+        return string(text, from, to);
+    }
+
+    /** As {@link #readString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public String readString(byte[] text, int from, int to) {
+        read(checked(text, from, to), from, to, ADMITTED, READ);
+        return string(text, from, to);
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<String> tryReadString(CharSequence text) {
+        return tryReadString(text, 0, length(text));
+    }
+
+    /**
+     * What {@link #readString(CharSequence, int, int)} would answer, or empty where it would refuse the text. The
+     * refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return read(checked(text, from, to), from, to, ADMITTED, QUIET) == REFUSED ? Optional.empty()
+                : Optional.of(string(text, from, to));
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
+        return read(checked(text, from, to), from, to, ADMITTED, QUIET) == REFUSED ? Optional.empty()
+                : Optional.of(string(text, from, to));
+    }
+
+    // The check.
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
+    public boolean isValid(CharSequence text) {
+        return isValid(text, 0, length(text));
+    }
+
+    /**
+     * Whether a read of {@code [from, to)} of {@code text} would answer a UUID: no refusal is called, and no exception
+     * made.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isValid(CharSequence text, int from, int to) {
+        return read(checked(text, from, to), from, to, ADMITTED, QUIET) != REFUSED;
+    }
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public boolean isValid(byte[] text, int from, int to) {
+        return read(checked(text, from, to), from, to, ADMITTED, QUIET) != REFUSED;
+    }
+
+    // The writes.
+
+    /**
+     * Appends the text of {@code uuid} to {@code sink}, which {@link #readUuid} reads back to an equal UUID: 36
+     * characters, RFC 9562's form in lower case, the same as {@link UUID#toString()}. The builder grows as it does for
+     * any append.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
+     *         {@link UuidConstraintException}, where the options refuse the UUID; nothing is appended
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, UUID uuid) {
+        Objects.requireNonNull(sink, "sink");
+        Objects.requireNonNull(uuid, "uuid");
+        write(sink, uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
+    }
+
+    /**
+     * Appends the text of the UUID whose halves are {@code most} and {@code least}, the halves a {@link UuidValue} is
+     * handed, which {@link #readValue(CharSequence, UuidValue)} reads back to the same halves. Any two halves are a
+     * UUID, so none is refused but by the options.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(StringBuilder, UUID)}
+     *         refuses
+     * @throws NullPointerException if {@code sink} is null
+     */
+    public void write(StringBuilder sink, long most, long least) {
+        Objects.requireNonNull(sink, "sink");
+        Constraint broken = judge(most, least);
+        if (broken != null) {
+            throw writeRefusal.constraint(broken, most, least);
+        }
+        int at = sink.length();
+        // Set in place rather than appended one at a time: each append checks the capacity again.
+        sink.setLength(at + LENGTH);
+        at = setDigits(most >>> 32, 8, sink, at);
+        sink.setCharAt(at, '-');
+        at = setDigits(most >>> 16, 4, sink, at + 1);
+        sink.setCharAt(at, '-');
+        at = setDigits(most, 4, sink, at + 1);
+        sink.setCharAt(at, '-');
+        at = setDigits(least >>> 48, 4, sink, at + 1);
+        sink.setCharAt(at, '-');
+        setDigits(least, 12, sink, at + 1);
+    }
+
+    /**
+     * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it; its digits keep their case.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
+     *         with the reason and the index, or the constraint, the read gives; nothing is appended
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, String text) {
+        Objects.requireNonNull(sink, "sink");
+        read(Objects.requireNonNull(text, "text"), 0, text.length(), ADMITTED, WRITE);
+        sink.append(text);
+    }
+
+    /**
+     * Writes the text of {@code uuid} into {@code destination} from {@code offset}: 36 ASCII octets, as
+     * {@link #write(StringBuilder, UUID)} writes it.
+     *
+     * @return the index after the last octet written, {@code offset + 36}
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, where the options refuse the UUID;
+     *         nothing is written
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 36 octets from {@code offset}, before
+     *         anything is written
+     * @throws NullPointerException if an argument is null
+     */
+    public int write(byte[] destination, int offset, UUID uuid) {
+        Objects.requireNonNull(destination, "destination");
+        Objects.requireNonNull(uuid, "uuid");
+        return write(destination, offset, uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
+    }
+
+    /**
+     * Writes the text of the UUID whose halves are {@code most} and {@code least} into {@code destination} from
+     * {@code offset}, as {@link #write(byte[], int, UUID)} writes it.
+     *
+     * @return the index after the last octet written, {@code offset + 36}
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(byte[], int, UUID)}
+     *         refuses
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 36 octets from {@code offset}, before
+     *         anything is written or judged
+     * @throws NullPointerException if {@code destination} is null
+     */
+    public int write(byte[] destination, int offset, long most, long least) {
+        Objects.checkFromIndexSize(offset, LENGTH, Objects.requireNonNull(destination, "destination").length);
+        Constraint broken = judge(most, least);
+        if (broken != null) {
+            throw writeRefusal.constraint(broken, most, least);
+        }
+        int at = writeDigits(most >>> 32, 8, destination, offset);
+        destination[at] = '-';
+        at = writeDigits(most >>> 16, 4, destination, at + 1);
+        destination[at] = '-';
+        at = writeDigits(most, 4, destination, at + 1);
+        destination[at] = '-';
+        at = writeDigits(least >>> 48, 4, destination, at + 1);
+        destination[at] = '-';
+        return writeDigits(least, 12, destination, at + 1);
+    }
+
+    /** The last {@code count} digits of {@code value}, the most significant first; the index after them. */
+    private static int writeDigits(long value, int count, byte[] destination, int at) {
+        for (int i = at + count - 1; i >= at; i--) {
+            destination[i] = DIGITS[(int) value & 0xF];
+            value >>>= 4;
+        }
+        return at + count;
+    }
+
+    private static int setDigits(long value, int count, StringBuilder destination, int at) {
+        for (int i = at + count - 1; i >= at; i--) {
+            destination.setCharAt(i, (char) DIGITS[(int) value & 0xF]);
+            value >>>= 4;
+        }
+        return at + count;
+    }
+
+    // The options.
+
+    /**
+     * The first option {@code uuid} breaks, or empty where every one admits it: what a write of it would be refused
+     * for. No text is made.
+     *
+     * @throws NullPointerException if {@code uuid} is null
+     */
+    public Optional<Constraint> violation(UUID uuid) {
+        Objects.requireNonNull(uuid, "uuid");
+        return violation(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
+    }
+
+    /** The first option the UUID of halves {@code most} and {@code least} breaks, as {@link #violation(UUID)}. */
+    public Optional<Constraint> violation(long most, long least) {
+        return Optional.ofNullable(judge(most, least));
+    }
+
+    /** The variants admitted, as given; empty where every variant is, no format holding an empty list. */
+    public List<UuidVariant> variants() {
+        return variants;
+    }
+
+    /** The versions admitted, as given; empty where every version is, no format holding an empty list. */
+    public List<Integer> versions() {
+        return versions;
+    }
+
+    // The one read behind every form.
+
+    /**
+     * The read behind every read and the write of a text, which differ only in the value function and the mode they
+     * pass. The exact form is read first, and only admits: anything it does not take goes to {@link #scan}, which
+     * alone says why, so a refusal's reason and index are the scan's. A quiet read answers the same whatever the
+     * reason, so the text is not scanned for one.
+     */
+    Object read(CharSequence text, int from, int to, UuidValue<?> value, int mode) {
+        if (to - from == LENGTH && charAt(text, from + 8) == '-' && charAt(text, from + 13) == '-'
+                && charAt(text, from + 18) == '-' && charAt(text, from + 23) == '-') {
+            long first = digits(text, from, 8);
+            long second = digits(text, from + 9, 4);
+            long third = digits(text, from + 14, 4);
+            long fourth = digits(text, from + 19, 4);
+            long fifth = digits(text, from + 24, 12);
+            if ((first | second | third | fourth | fifth) >= 0) {
+                long most = first << 32 | second << 16 | third;
+                long least = fourth << 48 | fifth;
+                return judged(text, from, to, most, least, value, mode);
+            }
+        }
+        return mode == QUIET ? REFUSED : scan(text, from, to, value, mode);
+    }
+
+    /**
+     * {@link #read(CharSequence, int, int, UuidValue, int)} of octets, each the character of its value. A refusal is
+     * handed the octets as a {@link CharSequence}, made only for it.
+     */
+    Object read(byte[] text, int from, int to, UuidValue<?> value, int mode) {
+        if (to - from == LENGTH && text[from + 8] == '-' && text[from + 13] == '-' && text[from + 18] == '-'
+                && text[from + 23] == '-') {
+            long first = digits(text, from, 8);
+            long second = digits(text, from + 9, 4);
+            long third = digits(text, from + 14, 4);
+            long fourth = digits(text, from + 19, 4);
+            long fifth = digits(text, from + 24, 12);
+            if ((first | second | third | fourth | fifth) >= 0) {
+                long most = first << 32 | second << 16 | third;
+                long least = fourth << 48 | fifth;
+                Constraint broken = judge(most, least);
+                if (broken == null) {
+                    return value.of(most, least);
+                }
+                return mode == QUIET ? REFUSED
+                        : refused(new Octets(text), from, to, broken, most, least, mode);
+            }
+        }
+        return mode == QUIET ? REFUSED : scan(new Octets(text), from, to, value, mode);
+    }
+
+    private Object judged(CharSequence text, int from, int to, long most, long least, UuidValue<?> value, int mode) {
+        Constraint broken = judge(most, least);
+        if (broken == null) {
+            return value.of(most, least);
+        }
+        return mode == QUIET ? REFUSED : refused(text, from, to, broken, most, least, mode);
+    }
+
+    private Object refused(CharSequence text, int from, int to, Constraint broken, long most, long least, int mode) {
+        throw mode == READ ? readRefusal.constraint(text, from, to, broken, most, least)
+                : writeRefusal.constraint(broken, most, least);
+    }
+
+    private RuntimeException refused(CharSequence text, int from, int to, Reason reason, int index, int mode) {
+        return mode == READ ? readRefusal.syntax(text, from, to, reason, index) : writeRefusal.syntax(text, reason,
+                index);
+    }
+
+    /**
+     * The value of the {@code count} hexadecimal digits from {@code at}, or a negative number where one is not a
+     * digit: a -1 shifted left at most 44 places keeps its sign.
+     */
+    private static long digits(CharSequence text, int at, int count) {
+        long digits = 0;
+        for (int i = at, end = at + count; i < end; i++) {
+            digits = digits << 4 | nibble(charAt(text, i));
+        }
+        return digits;
+    }
+
+    private static long digits(byte[] text, int at, int count) {
+        long digits = 0;
+        for (int i = at, end = at + count; i < end; i++) {
+            digits = digits << 4 | nibble(text[i] & 0xFF);
+        }
+        return digits;
+    }
+
+    /** The digit's value, or -1: past U+007F, {@code 0x7F - c} is negative and its sign fills every bit. */
+    private static int nibble(int c) {
+        return NIBBLES[c & 0x7F] | (0x7F - c) >> 31;
+    }
+
+    /**
+     * Reads one character at a time, stopping at the first out of place: the one judge of why a text is refused, and
+     * the reading {@link #read} is proved against. It throws for a refusal, and is never called by a quiet read.
+     */
+    Object scan(CharSequence text, int from, int to, UuidValue<?> value, int mode) {
+        int end = to - from > LENGTH ? from + LENGTH : to;
+        long most = 0;
+        long least = 0;
+        // Each character is judged before the length, so that the refusal names the same index in every port, whose
+        // strings count a character outside ASCII in units of their own.
+        for (int i = from; i < end; i++) {
+            char c = charAt(text, i);
+            int at = i - from;
+            if (at == 8 || at == 13 || at == 18 || at == 23) {
+                if (c != '-') {
+                    throw refused(text, from, to, Reason.SEPARATOR, i, mode);
+                }
+                continue;
+            }
+            int digit = hexDigit(c);
+            if (digit < 0) {
+                throw refused(text, from, to, Reason.DIGIT, i, mode);
+            }
+            if (at < 18) {
+                most = most << 4 | digit;
+            } else {
+                least = least << 4 | digit;
+            }
+        }
+        if (to - from != LENGTH) {
+            throw refused(text, from, to, Reason.LENGTH, end, mode);
+        }
+        return judged(text, from, to, most, least, value, mode);
+    }
+
+    /** {@link Character#digit} is not used: it takes the digits of every script, a fullwidth one among them. */
+    private static int hexDigit(char c) {
+        if (c >= '0' && c <= '9') {
+            return c - '0';
+        }
+        if (c >= 'a' && c <= 'f') {
+            return c - 'a' + 10;
+        }
+        if (c >= 'A' && c <= 'F') {
+            return c - 'A' + 10;
+        }
+        return -1;
+    }
+
+    /** Judged on the two halves, so that a UUID the options refuse is never made to be judged. */
+    private Constraint judge(long most, long least) {
+        UuidVariant variant = Uuids.variant(least);
+        if (variantBits != 0 && (variantBits & 1 << variant.ordinal()) == 0) {
+            return Constraint.VARIANTS;
+        }
+        if (versionBits == 0) {
+            return null;
+        }
+        // A UUID of another variant has no version, so versions refuses it whatever its version bits hold.
+        return variant == UuidVariant.IETF && (versionBits & 1 << (int) (most >>> 12 & 0xF)) != 0
+                ? null : Constraint.VERSIONS;
+    }
+
+    /**
+     * The character at {@code index}. Every read of one goes through here, and a {@code String} is asked as one, so that
+     * its reads stay direct in a program that passes other sequences too, where a sequence's {@code charAt} is an
+     * interface call.
+     */
+    static char charAt(CharSequence text, int index) {
+        return text instanceof String string ? string.charAt(index) : text.charAt(index);
+    }
+
+    /**
+     * The characters of a refused text; of octets, those UTF-8 decodes them to, each maximal subpart of an ill-formed
+     * sequence one, the one U+FFFD a decoder substitutes for it.
+     */
+    static int codePoints(CharSequence text, int from, int to) {
+        return text instanceof Octets octets ? CodePoints.length(octets.octets, from, to)
+                : CodePoints.length(text, from, to);
+    }
+
+    private static int length(CharSequence text) {
+        return Objects.requireNonNull(text, "text").length();
+    }
+
+    private static CharSequence checked(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        return text;
+    }
+
+    private static byte[] checked(byte[] text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
+        return text;
+    }
+
+    /** The range as a {@code String}: a whole {@code String} is itself, and nothing is copied twice. */
+    private static String string(CharSequence text, int from, int to) {
+        if (text instanceof String string) {
+            return string.substring(from, to);
+        }
+        return new StringBuilder(to - from).append(text, from, to).toString();
+    }
+
+    /** The range of octets a read admitted, every one an ASCII character. */
+    private static String string(byte[] text, int from, int to) {
+        return new String(text, from, to - from, StandardCharsets.ISO_8859_1);
+    }
+
+    /** What a quiet read answered, empty where it refused or the caller's function answered null. */
+    @SuppressWarnings("unchecked")
+    private static <T> Optional<T> optional(Object answer) {
+        return answer == REFUSED ? Optional.empty() : Optional.ofNullable((T) answer);
+    }
+
+    /**
+     * Octets read as text, each the character of its value, so that an index into it is an index into the array. A
+     * view, made for a refusal: what it returns from {@code toString} and {@code subSequence} is a copy.
+     */
+    private static final class Octets implements CharSequence {
+
+        private final byte[] octets;
+
+        Octets(byte[] octets) {
+            this.octets = octets;
+        }
+
+        @Override
+        public int length() {
+            return octets.length;
+        }
+
+        @Override
+        public char charAt(int index) {
+            return (char) (octets[index] & 0xFF);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            Objects.checkFromToIndex(start, end, octets.length);
+            return new String(octets, start, end - start, StandardCharsets.ISO_8859_1);
+        }
+
+        @Override
+        public String toString() {
+            return new String(octets, StandardCharsets.ISO_8859_1);
+        }
+    }
+
+    /**
+     * The options of a {@link UuidFormat} and its refusals, each unset or the library's until given; an option given
+     * twice is the second. A list is the set it holds, so an empty one admits no UUID and is refused, where an unset
+     * one admits every UUID.
+     */
+    public static final class Builder {
+
+        /** Each null where unset. */
+        private List<UuidVariant> variants;
+        private List<Long> versions;
+        private ReadRefusal readRefusal = ReadRefusal.throwing();
+        private WriteRefusal writeRefusal = WriteRefusal.throwing();
+
+        private Builder() {
+        }
+
+        /**
+         * The variants admitted; unset, every variant is.
+         *
+         * @throws NullPointerException if {@code variants} is null or holds a null; its message is the JDK's, or
+         *         there is none, so it may not name the argument
+         */
+        public Builder variants(Collection<UuidVariant> variants) {
+            this.variants = List.copyOf(variants);
+            return this;
+        }
+
+        /**
+         * The variants admitted, as {@link #variants(Collection)} takes them.
+         *
+         * @throws NullPointerException as {@link #variants(Collection)} throws it
+         */
+        public Builder variants(UuidVariant... variants) {
+            return variants(Arrays.asList(variants));
+        }
+
+        /**
+         * The versions admitted, each 0 to 15; unset, every version is. Set, it admits only the
+         * {@link UuidVariant#IETF} variant, the only one in which a UUID has a version.
+         *
+         * @throws NullPointerException if {@code versions} is null or holds a null; its message is the JDK's, or
+         *         there is none, so it may not name the argument
+         */
+        public Builder versions(Collection<Integer> versions) {
+            this.versions = versions.stream().map(Integer::longValue).toList();
+            return this;
+        }
+
+        /**
+         * The versions admitted, as {@link #versions(Collection)} takes them. A {@code long}, so that a value of any
+         * width is judged as given, never narrowed into the range on its way in.
+         *
+         * @throws NullPointerException if {@code versions} is null; its message is the JDK's, so it may not name the
+         *         argument
+         */
+        public Builder versions(long... versions) {
+            this.versions = Arrays.stream(versions).boxed().toList();
+            return this;
+        }
+
+        /** What a read throws in place of a UUID it refuses: {@link ReadRefusal#throwing()} until given. */
+        public Builder readRefusal(ReadRefusal refusal) {
+            readRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /** What a write throws in place of a value it refuses: {@link WriteRefusal#throwing()} until given. */
+        public Builder writeRefusal(WriteRefusal refusal) {
+            writeRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /**
+         * Judges the options set so far and calls {@code refusal} once for each violation, in this order:
+         * {@code variants}, then {@code versions}, set to an empty list, as {@code EMPTY}; each value of
+         * {@code versions} outside 0 to 15, in the order given, as {@code VERSIONS} {@code OUT_OF_RANGE} with that
+         * value; then {@code versions} set while {@code variants} is set without {@link UuidVariant#IETF}, as
+         * {@code VERSIONS} {@code CONFLICT} with {@code VARIANTS}. Where either list is empty there is no
+         * {@code CONFLICT}: the empty list is what is wrong, and is reported as {@code EMPTY}. Options a format can be
+         * built with call it not at all. It builds nothing and throws nothing of its own: what {@code refusal} throws
+         * ends it.
+         *
+         * @throws NullPointerException if {@code refusal} is null
+         */
+        public void validate(UuidOptionRefusal refusal) {
+            Objects.requireNonNull(refusal, "refusal");
+            if (variants != null && variants.isEmpty()) {
+                refusal.refuse(Option.VARIANTS, Violation.EMPTY, null, 0);
+            }
+            if (versions == null) {
+                return;
+            }
+            if (versions.isEmpty()) {
+                refusal.refuse(Option.VERSIONS, Violation.EMPTY, null, 0);
+            }
+            for (long version : versions) {
+                if (version < 0 || version >= VERSIONS) {
+                    refusal.refuse(Option.VERSIONS, Violation.OUT_OF_RANGE, null, version);
+                }
+            }
+            if (!versions.isEmpty() && variants != null && !variants.isEmpty()
+                    && !variants.contains(UuidVariant.IETF)) {
+                refusal.refuse(Option.VERSIONS, Violation.CONFLICT, Option.VARIANTS, 0);
+            }
+        }
+
+        /**
+         * The format of these options and refusals: {@link #validate} with a refusal that throws at the first
+         * violation.
+         *
+         * @throws IllegalArgumentException naming the option, where {@code variants} or {@code versions} is empty,
+         *         {@code versions} holds a value outside 0 to 15, or is set while {@code variants} is set without
+         *         {@link UuidVariant#IETF}: each would admit nothing
+         */
+        public UuidFormat build() {
+            validate(this::refuse);
+            return new UuidFormat(this);
+        }
+
+        private void refuse(Option option, Violation violation, Option other, long value) {
+            throw new IllegalArgumentException(switch (violation) {
+                case EMPTY -> option.name().toLowerCase(Locale.ROOT) + " is empty, so the format would admit nothing";
+                case OUT_OF_RANGE -> "versions holds " + value + ", outside 0-15, the versions a UUID can have";
+                case CONFLICT -> "versions is set and variants " + variants + " does not hold IETF, the only "
+                        + "variant in which a UUID has a version, so the format would admit nothing";
+            });
+        }
+    }
+}

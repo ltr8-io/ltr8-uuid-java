@@ -63,7 +63,8 @@ class PublicSurfaceTest {
                 "UuidVariant", "UuidParser", "UuidParser$Builder", "UuidConstraintException",
                 "UuidConstraintException$Constraint", "UuidValue", "UuidRefusal", "UuidRefusal$SyntaxFunction",
                 "UuidRefusal$ConstraintFunction", "UuidOptionRefusal", "UuidOptionRefusal$Option",
-                "UuidOptionRefusal$Violation"), exported);
+                "UuidOptionRefusal$Violation", "UuidFormat", "UuidFormat$Builder", "ReadRefusal", "WriteRefusal"),
+                exported);
     }
 
     @Test
@@ -258,7 +259,7 @@ class PublicSurfaceTest {
      * The public members {@code type} declares, constructors and fields included, as name and parameter types. A field
      * is a constant, {@code static} and {@code final}, and one a caller could assign is named with its modifiers.
      */
-    private static Set<String> publicMembers(Class<?> type) {
+    static Set<String> publicMembers(Class<?> type) {
         Set<String> members = new TreeSet<>();
         for (Method method : type.getDeclaredMethods()) {
             if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {

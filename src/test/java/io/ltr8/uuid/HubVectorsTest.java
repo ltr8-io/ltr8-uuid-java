@@ -34,8 +34,9 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 /**
  * The hub's conformance suite, at the commit {@code SUITE_PIN} names, every case judged through each entry point of
- * {@link Uuids} and {@link UuidParser}: text whole and over a range, as a {@code String} and as a {@code CharBuffer},
- * its UTF-8 octets over a range of a {@code byte[]}, the caller's functions, and every function over the value read.
+ * {@link Uuids}, {@link UuidParser} and {@link UuidFormat}: text whole and over a range, as a {@code String} and as a
+ * {@code CharBuffer}, its UTF-8 octets over a range of a {@code byte[]}, the caller's functions, every function over
+ * the value read, and each write of a format.
  */
 class HubVectorsTest {
 
@@ -83,6 +84,12 @@ class HubVectorsTest {
     }
 
     private List<String> judge(Case c) {
+        List<String> differences = new ArrayList<>(parsed(c));
+        differences.addAll(formatted(c));
+        return differences;
+    }
+
+    private List<String> parsed(Case c) {
         UuidParser.Builder<UUID> builder = Uuids.parser();
         if (c.option("variants") instanceof List<?> names) {
             builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
@@ -168,6 +175,241 @@ class HubVectorsTest {
             }
         }
         return differences;
+    }
+
+    /**
+     * The case through a format of its options: built and refused as the case says, every read of each input, the
+     * read refusal and the value function handed what the exception carries, the quiet forms, and each write: of the
+     * value, of its halves and of the text, read back by the same format, and refused where its read refuses.
+     */
+    private static List<String> formatted(Case c) {
+        UuidFormat.Builder builder = UuidFormat.builder();
+        if (c.option("variants") instanceof List<?> names) {
+            builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
+        }
+        if (c.option("versions") instanceof List<?> numbers) {
+            builder.versions(numbers.stream().mapToLong(HubSuite::longValue).toArray());
+        }
+        List<String> violations = new ArrayList<>();
+        builder.validate((option, violation, other, value) -> violations.add(option + " " + violation));
+        UuidFormat format;
+        try {
+            format = builder.build();
+        } catch (IllegalArgumentException e) {
+            if (c.refused() != null && c.refused().options()) {
+                return violations.isEmpty() ? List.of("format build refused, and validate reported nothing")
+                        : List.of();
+            }
+            return List.of("building the format was refused: " + e.getMessage());
+        }
+        if (c.refused() != null && c.refused().options()) {
+            return List.of("the format was built, and the case refuses its options");
+        }
+        if (!violations.isEmpty()) {
+            return List.of("format validate reported " + violations + " for options a format was built with");
+        }
+        List<String> differences = new ArrayList<>();
+        if (c.value() != null) {
+            UUID uuid = uuidOf((Map<?, ?>) c.value());
+            formatWritten(format, uuid, c.written(), differences);
+            return differences;
+        }
+        Recorded recorded = new Recorded();
+        UuidFormat answering = builder.readRefusal(recorded).build();
+        List<Read> reads = new ArrayList<>();
+        boolean accepts = c.accepted() != null;
+        if (c.input() != null) {
+            String text = c.input();
+            String buffer = BEFORE + text + AFTER;
+            int from = BEFORE.length();
+            int to = from + text.length();
+            reads.add(new Read("format.readUuid(String)", text, 0, false, () -> format.readUuid(text)));
+            reads.add(new Read("format.readUuid(CharBuffer)", text, 0, false,
+                    () -> format.readUuid(CharBuffer.wrap(text))));
+            reads.add(new Read("format.readUuid(String, from, to)", text, from, false,
+                    () -> format.readUuid(buffer, from, to)));
+            reads.add(new Read("format.readString(String)", text, 0, false, () -> {
+                String read = format.readString(text);
+                return read == text ? format.readUuid(read) : null;
+            }));
+            reads.add(new Read("format.readValue(StringBuilder, from, to)", text, from, false,
+                    () -> format.readValue(new StringBuilder(buffer), from, to, UUID::new)));
+            same("format.isValid", format.isValid(text), accepts, differences);
+            same("format.isValid(from, to)", format.isValid(buffer, from, to), accepts, differences);
+            present("format.tryReadUuid", format.tryReadUuid(text), c, differences);
+            present("format.tryReadUuid(from, to)", format.tryReadUuid(buffer, from, to), c, differences);
+            present("format.tryReadValue", format.tryReadValue(text, UUID::new), c, differences);
+            if (format.tryReadString(buffer, from, to).map(read -> !read.equals(text)).orElse(accepts)) {
+                differences.add("format.tryReadString(from, to) answered " + format.tryReadString(buffer, from, to));
+            }
+            recorded.judge("format readRefusal(recorded).readValue of text", c, text, 0, false,
+                    () -> answering.readValue(text, UUID::new), differences);
+            recorded.judge("format readRefusal(recorded).readUuid of text, from, to", c, text, from, false,
+                    () -> answering.readUuid(buffer, from, to), differences);
+            StringBuilder sink = new StringBuilder("ab");
+            reads.add(new Read("format.write(StringBuilder, String)", text, 0, false, () -> {
+                format.write(sink, text);
+                return sink.toString().equals("ab" + text) ? format.readUuid(sink, 2, sink.length()) : null;
+            }));
+            if (!lone(text)) {
+                formatOctets("UTF-8", text.getBytes(StandardCharsets.UTF_8), text, format, answering, recorded, c,
+                        reads, differences);
+            }
+        } else {
+            formatOctets("octets", c.octets(), null, format, answering, recorded, c, reads, differences);
+        }
+        for (Read read : reads) {
+            read.judge(c, differences);
+        }
+        if (accepts) {
+            UUID uuid = uuidOf((Map<?, ?>) c.accepted());
+            format.violation(uuid).ifPresent(broken -> differences.add("format.violation named " + broken
+                    + " of a UUID the options admit"));
+            formatWritten(format, uuid, c.written(), differences);
+        } else if (c.refused().constraint() != null) {
+            UUID uuid = UuidFormat.STANDARD.readUuid(c.input() != null ? c.input()
+                    : new String(c.octets(), StandardCharsets.UTF_8));
+            Optional<Constraint> broken = format.violation(uuid);
+            if (broken.map(b -> !named(b, c)).orElse(true)) {
+                differences.add(HubSuite.differs("format.violation", c.refused().constraint(), broken));
+            }
+            if (!broken.equals(format.violation(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()))) {
+                differences.add("format.violation of the halves differs from that of the UUID");
+            }
+            StringBuilder sink = new StringBuilder("kept");
+            for (Runnable write : List.<Runnable>of(() -> format.write(sink, uuid), () -> format.write(sink,
+                    uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()), () -> format.write(new byte[36], 0,
+                    uuid))) {
+                try {
+                    write.run();
+                    differences.add("a format write of " + uuid + " was not refused, expected " + expected(c));
+                } catch (UuidConstraintException e) {
+                    if (!named(e.constraint(), c)) {
+                        differences.add("a format write refused the constraint " + e.constraint() + ", expected "
+                                + expected(c));
+                    }
+                }
+            }
+            if (!sink.toString().equals("kept")) {
+                differences.add("a refused format write appended " + sink);
+            }
+        }
+        return differences;
+    }
+
+    /** The octets through a format, whole and over a range of a larger array. */
+    private static void formatOctets(String kind, byte[] octets, String text, UuidFormat format, UuidFormat answering,
+                                     Recorded recorded, Case c, List<Read> reads, List<String> differences) {
+        byte[] buffer = new byte[octets.length + 5];
+        buffer[0] = 'x';
+        buffer[1] = 'y';
+        System.arraycopy(octets, 0, buffer, 2, octets.length);
+        buffer[buffer.length - 3] = '0';
+        buffer[buffer.length - 2] = '-';
+        buffer[buffer.length - 1] = '0';
+        int from = 2;
+        int to = from + octets.length;
+        boolean accepts = c.accepted() != null;
+        reads.add(new Read("format.readUuid(byte[] " + kind + ", 0, length)", text, 0, true,
+                () -> format.readUuid(octets, 0, octets.length)));
+        reads.add(new Read("format.readUuid(byte[] " + kind + ", from, to)", text, from, true,
+                () -> format.readUuid(buffer, from, to)));
+        reads.add(new Read("format.readValue(byte[] " + kind + ", from, to)", text, from, true,
+                () -> format.readValue(buffer, from, to, UUID::new)));
+        reads.add(new Read("format.readString(byte[] " + kind + ", from, to)", text, from, true,
+                () -> format.readUuid(format.readString(buffer, from, to))));
+        same("format.isValid(byte[] " + kind + ")", format.isValid(buffer, from, to), accepts, differences);
+        present("format.tryReadUuid(byte[] " + kind + ")", format.tryReadUuid(buffer, from, to), c, differences);
+        present("format.tryReadValue(byte[] " + kind + ")", format.tryReadValue(buffer, from, to, UUID::new), c,
+                differences);
+        if (format.tryReadString(buffer, from, to).isPresent() != accepts) {
+            differences.add("format.tryReadString(byte[] " + kind + ") answered " + format.tryReadString(buffer,
+                    from, to));
+        }
+        recorded.judge("format readRefusal(recorded).readUuid of byte[] " + kind, c, text, from, true,
+                () -> answering.readUuid(buffer, from, to), differences);
+    }
+
+    /**
+     * Each write of a format of the UUID, which must be {@code expected}, and read back by the format; and of
+     * {@link UuidFormat#STANDARD}, which every UUID is written by.
+     */
+    private static void formatWritten(UuidFormat format, UUID uuid, String expected, List<String> differences) {
+        long most = uuid.getMostSignificantBits();
+        long least = uuid.getLeastSignificantBits();
+        for (UuidFormat each : format == UuidFormat.STANDARD ? List.of(format) : List.of(format,
+                UuidFormat.STANDARD)) {
+            StringBuilder sink = new StringBuilder("ab");
+            each.write(sink, uuid);
+            if (!sink.toString().equals("ab" + expected)) {
+                differences.add(HubSuite.differs("format.write(StringBuilder, UUID)", "ab" + expected, sink));
+            }
+            sink.setLength(2);
+            each.write(sink, most, least);
+            if (!sink.toString().equals("ab" + expected)) {
+                differences.add(HubSuite.differs("format.write(StringBuilder, long, long)", "ab" + expected, sink));
+            }
+            if (!uuid.equals(each.readUuid(sink, 2, sink.length()))) {
+                differences.add("format.readUuid did not read back the text written of " + uuid);
+            }
+            byte[] destination = new byte[40];
+            int end = each.write(destination, 2, uuid);
+            String inArray = new String(destination, 2, end - 2, StandardCharsets.US_ASCII);
+            if (end != 38 || !inArray.equals(expected)) {
+                differences.add(HubSuite.differs("format.write(byte[], int, UUID)", expected, inArray));
+            }
+            byte[] byHalves = new byte[40];
+            if (each.write(byHalves, 2, most, least) != 38 || !Arrays.equals(byHalves, destination)) {
+                differences.add("format.write(byte[], int, long, long) differs from the write of the UUID");
+            }
+        }
+    }
+
+    /** A caller's read refusal that records what it is handed and answers an exception it holds. */
+    private static final class Recorded implements ReadRefusal {
+
+        private static final RuntimeException ANSWER = new IllegalStateException("recorded");
+        private Object got;
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            got = new Syntax(reason, index);
+            return ANSWER;
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long most,
+                long least) {
+            got = constraint;
+            return ANSWER;
+        }
+
+        void judge(String name, Case c, String text, int offset, boolean octets, Supplier<UUID> read,
+                   List<String> differences) {
+            got = null;
+            UUID uuid = null;
+            try {
+                uuid = read.get();
+            } catch (IllegalStateException e) {
+                if (e != ANSWER) {
+                    throw e;
+                }
+            }
+            if (got instanceof Syntax syntax) {
+                String answered = answered(c, text, offset, octets, syntax);
+                if (answered != null) {
+                    differences.add(name + " refused " + answered + ", expected " + expected(c));
+                }
+            } else if (got instanceof Constraint constraint) {
+                if (!named(constraint, c)) {
+                    differences.add(name + " refused the constraint " + constraint + ", expected " + expected(c));
+                }
+            } else if (c.accepted() == null) {
+                differences.add(name + " accepted " + uuid + ", expected " + expected(c));
+            } else if (!Objects.equals(uuid, uuidOf((Map<?, ?>) c.accepted()))) {
+                differences.add(HubSuite.differs(name + " read", expectedUuid(c), String.valueOf(uuid)));
+            }
+        }
     }
 
     /** The octets, whole and over a range of a larger array; an index of the case counts octets of them. */
