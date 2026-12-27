@@ -18,8 +18,10 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
     a `UUID`, of its halves or of a text, is true exactly where a write would succeed.
   - `UuidFormat.ReadRefusal` and `UuidFormat.WriteRefusal`, given to the builder, answer the exception the format
     throws, and never a value. Each has `syntax`, handed the text, the format, the reason and the index, and
-    `constraint`, handed the text, the format and the constraint; a read's are handed the range besides. A write of a
-    `UUID` or of its halves hands its lower-case text. `throwing()` answers the library's own exceptions, the default.
+    `constraint`, handed the text, the format, the constraint, and the variant and the version found: a `UuidVariant`,
+    and a `long` of the four version bits as written, 0 to 15, handed whatever the variant and a version only in the
+    variant `IETF`. A read's are handed the range besides. A write of a `UUID` or of its halves hands its lower-case
+    text. `throwing()` answers the library's own exceptions, the default, which hold nothing of the UUID.
 - Removed: `UuidParser`, with `UuidParser.ANY` and `UuidParser.Builder`; `UuidRefusal`, with `of`, `throwing`,
   `SyntaxFunction` and `ConstraintFunction`; and the functions of `Uuids` that read or wrote the text: `parse`,
   `tryParse` and `isValid` of each input, both `writeText` and `parser()`. The README's "What was removed" names
@@ -31,8 +33,8 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
   - `Uuids.parser()` is `UuidFormat.builder()`. A parser built with `reading(value, refusal)` is a format whose read
     is handed the value, `readValue(text, value)`, and whose `readRefusal` answers the exception to throw. A caller
     who answered a refusal with a value calls `tryReadValue`, or catches what its refusal answers.
-  - A constraint refusal is handed the text of the UUID, and not its two halves; `UuidFormat.STANDARD.readUuid` of
-    the text makes it.
+  - A constraint refusal is handed the text of the UUID and its variant and version, and not its two halves;
+    `UuidFormat.STANDARD.readUuid` of the text makes it.
   - `violation(UUID)`, an `Optional<Constraint>`, is `isWritable(UUID)`, a `boolean`. A caller who wants the
     constraint writes, and its `WriteRefusal` is handed it.
   - `variants()` and `versions()` answer an `Optional`, empty where the option was not set, where they answered an

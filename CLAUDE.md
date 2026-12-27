@@ -243,6 +243,12 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   sequence the read was given (`FormatTest.aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven`); a refused write of
   a value hands the library's spelling of it, its lower-case text, made only then
   (`FormatTest.theSpellingOfARefusedUuidIsItsLowerCaseText`, `UuidParseAllocationTest`).
+- **A caller's constraint refusal is handed the variant and the version found**, after the constraint and whichever
+  option refused: a `UuidVariant`, and a `long` of the four version bits as written, 0 to 15, handed whatever the
+  variant and a version only in `IETF`. Both are read from the halves in hand, so a refused read or write allocates
+  nothing more for them. The library's own `UuidConstraintException` is not handed them, and is as it was: its
+  class, its constraint and its message, and no cause (`RefusalHandedWhatWasFoundTest`, against arithmetic on the
+  UUID for every form, every variant and every value of the four bits; `HubVectorsTest`, over the suite).
 - A value function may not return null: every read through it throws a `NullPointerException` then, `tryReadValue`
   too, so that no read answers null (`CallerFunctionsTest`
   `aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal`).

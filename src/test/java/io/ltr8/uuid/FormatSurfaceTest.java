@@ -83,9 +83,10 @@ class FormatSurfaceTest {
     @Test
     void theRefusalsAnswerAnExceptionAndHaveNoDefault() {
         assertEquals(Set.of("syntax(CharSequence,int,int,UuidFormat,Reason,int)",
-                "constraint(CharSequence,int,int,UuidFormat,Constraint)", "throwing()"),
+                "constraint(CharSequence,int,int,UuidFormat,Constraint,UuidVariant,long)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)", "constraint(CharSequence,UuidFormat,Constraint)",
+        assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)",
+                "constraint(CharSequence,UuidFormat,Constraint,UuidVariant,long)",
                 "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : new Class<?>[] {ReadRefusal.class, WriteRefusal.class}) {
             assertEquals(UuidFormat.class, refusal.getEnclosingClass(), "nested in the format, so that a class that "

@@ -331,7 +331,7 @@ public final class UuidFormat {
         Objects.requireNonNull(sink, "sink");
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(new Spelled(most, least), this, broken);
+            throw refusedWrite(most, least, broken);
         }
         int at = sink.length();
         // Set in place rather than appended one at a time: each append checks the capacity again.
@@ -392,7 +392,7 @@ public final class UuidFormat {
         Objects.checkFromIndexSize(offset, LENGTH, Objects.requireNonNull(destination, "destination").length);
         Constraint broken = judge(most, least);
         if (broken != null) {
-            throw writeRefusal.constraint(new Spelled(most, least), this, broken);
+            throw refusedWrite(most, least, broken);
         }
         int at = writeDigits(most >>> 32, 8, destination, offset);
         destination[at] = '-';
@@ -510,7 +510,7 @@ public final class UuidFormat {
                     return made(value, most, least);
                 }
                 return mode == QUIET ? REFUSED
-                        : refused(new Octets(text), from, to, broken, mode);
+                        : refused(new Octets(text), from, to, broken, most, least, mode);
             }
         }
         return mode == QUIET ? REFUSED : scan(new Octets(text), from, to, value, mode);
@@ -521,7 +521,7 @@ public final class UuidFormat {
         if (broken == null) {
             return made(value, most, least);
         }
-        return mode == QUIET ? REFUSED : refused(text, from, to, broken, mode);
+        return mode == QUIET ? REFUSED : refused(text, from, to, broken, most, least, mode);
     }
 
     /** What the value function makes, which is never null, so that no answer of a read is null or taken for a refusal. */
@@ -529,9 +529,19 @@ public final class UuidFormat {
         return Objects.requireNonNull(value.of(most, least), "value returned null");
     }
 
-    private Object refused(CharSequence text, int from, int to, Constraint broken, int mode) {
-        throw mode == READ ? readRefusal.constraint(text, from, to, this, broken)
-                : writeRefusal.constraint(text, this, broken);
+    private Object refused(CharSequence text, int from, int to, Constraint broken, long most, long least, int mode) {
+        throw mode == READ ? readRefusal.constraint(text, from, to, this, broken, Uuids.variant(least), version(most))
+                : writeRefusal.constraint(text, this, broken, Uuids.variant(least), version(most));
+    }
+
+    /** The four version bits as written, 0 to 15, which a refusal is handed whatever the variant. */
+    private static long version(long most) {
+        return most >>> 12 & 0xF;
+    }
+
+    /** The refused value's text, for a write of a value, with the variant and version it was refused for. */
+    private RuntimeException refusedWrite(long most, long least, Constraint broken) {
+        return writeRefusal.constraint(new Spelled(most, least), this, broken, Uuids.variant(least), version(most));
     }
 
     private RuntimeException refused(CharSequence text, int from, int to, Reason reason, int index, int mode) {
@@ -788,13 +798,21 @@ public final class UuidFormat {
         /**
          * The exception for a UUID the format's options refuse: the text over {@code [from, to)} of {@code text} is a
          * UUID's form, and the UUID it names breaks {@code constraint}, the first option in judging order it breaks. The
-         * text is all of the UUID: its version is the digit at {@code from + 14}, its variant read from the one at
-         * {@code from + 19}, and {@code UuidFormat.STANDARD.readUuid(text, from, to)} makes it.
+         * text is all of the UUID, and {@code UuidFormat.STANDARD.readUuid(text, from, to)} makes it. The variant and the
+         * version found are handed whichever option refused, so that a refusal words what it found without reading the
+         * text again.
          *
          * @param format the format whose read refused it, whose {@link UuidFormat#variants()} and
          *        {@link UuidFormat#versions()} say what it admits
+         * @param variant the UUID's variant, as {@link Uuids#variant(java.util.UUID)} answers it and
+         *        {@link UuidFormat.Builder#variants} takes it
+         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at index 14 of the text, as
+         *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
+         *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;
+         *        of another variant that answers none
          */
-        RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint);
+        RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint,
+                UuidVariant variant, long version);
 
         /**
          * The refusal a format reads with where it is given none: a {@link UuidSyntaxException} for text not of the form
@@ -833,11 +851,19 @@ public final class UuidFormat {
          * The exception for a UUID the format's options refuse, given to be written as a {@code String}, as a
          * {@link java.util.UUID} or as its halves, into a {@link StringBuilder} or a {@code byte[]}, which breaks
          * {@code constraint}, the first option in judging order it breaks. {@code text} is all of the UUID, 36 characters,
-         * whether it is the caller's own or the library's spelling.
+         * whether it is the caller's own or the library's spelling. The variant and the version found are handed
+         * whichever option refused, as a read's refusal is handed them.
          *
          * @param format the format whose write refused it
+         * @param variant the UUID's variant, as {@link Uuids#variant(java.util.UUID)} answers it and
+         *        {@link UuidFormat.Builder#variants} takes it
+         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at index 14 of the text, as
+         *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
+         *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;
+         *        of another variant that answers none
          */
-        RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint);
+        RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint, UuidVariant variant,
+                long version);
 
         /**
          * The refusal a format writes with where it is given none: a {@link UuidSyntaxException} or a

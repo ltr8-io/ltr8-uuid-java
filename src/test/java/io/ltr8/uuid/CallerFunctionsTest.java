@@ -69,7 +69,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
+                Constraint constraint, UuidVariant variant, long version) {
             throw new AssertionError("constraint refusal called");
         }
     };
@@ -399,7 +399,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint) {
+                    Constraint constraint, UuidVariant variant, long version) {
                 why.code = constraint;
                 why.index = -1;
                 return refused;
@@ -447,7 +447,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
+                Constraint constraint, UuidVariant variant, long version) {
             return answer;
         }
     }
@@ -488,7 +488,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
+                Constraint constraint, UuidVariant variant, long version) {
             UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
             long most = refused.getMostSignificantBits();
             long least = refused.getLeastSignificantBits();

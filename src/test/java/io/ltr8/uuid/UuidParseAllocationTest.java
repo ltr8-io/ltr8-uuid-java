@@ -67,7 +67,7 @@ class UuidParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
+                Constraint constraint, UuidVariant variant, long version) {
             return ANSWER;
         }
     }).writeRefusal(new WriteRefusal() {
@@ -77,7 +77,8 @@ class UuidParseAllocationTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint,
+                UuidVariant variant, long version) {
             return ANSWER;
         }
     }).build();
@@ -146,6 +147,8 @@ class UuidParseAllocationTest {
                 () -> refuse(() -> ANSWERED.write(WRITTEN, 2, 0L, 0L)), () -> sink = new Spelling(0L, 0L));
         ledger.none("answered .write String refused, a held exception",
                 () -> refuse(() -> ANSWERED.write(WRITTEN_BUILDER, REFUSED)));
+        ledger.none("answered .write String constraint refused, a held exception, handed what was found",
+                () -> refuse(() -> ANSWERED.write(WRITTEN_BUILDER, V1)));
         ledger.throwsAtMost("STANDARD .readUuid refused", UuidSyntaxException.class,
                 () -> sink = UuidFormat.STANDARD.readUuid(REFUSED), 2880);
         ledger.throwsAtMost("versions(4, 7) .readUuid constraint refused", UuidConstraintException.class,

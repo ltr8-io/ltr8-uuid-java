@@ -194,15 +194,20 @@ a class that implements the refusals of two ltr8 libraries imports both; the res
 
 Each refusal is handed the text of what was read or written first, then the format that refused, so that one
 refusal given to several formats reads their options back, then why. It is handed no value: a UUID's text is all of
-it, 36 characters, whose version is the digit at index 14 of the form and whose variant is read from the one at 19,
-and `UuidFormat.STANDARD.readUuid` of it makes the UUID where a caller wants one.
+it, 36 characters, and `UuidFormat.STANDARD.readUuid` of it makes the UUID where a caller wants one. A constraint
+refusal is handed, after the constraint, what was found, whichever option refused: the variant, a `UuidVariant` as
+`Uuids.variant` answers it and the builder's `variants` takes it, and the version, a `long` of the four version bits
+as written, 0 to 15, as the builder's `versions` takes a version. The four bits are handed whatever the variant, and
+are a version only where the variant is `IETF`, where `Uuids.version` answers them; of another variant it answers
+none, and a caller tells the two apart by the variant. Both are read from the bits already in hand, and cost nothing.
+The library's own `UuidConstraintException` is not handed them, and holds the constraint alone.
 
 | Interface | Method | Reached by | What a caller does with it |
 |---|---|---|---|
 | `UuidFormat.ReadRefusal` | `syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index)` | every read of a text not of the form | names the place in its own buffer, by `index`, and words the refusal |
-| `UuidFormat.ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint)` | every read of a UUID the options refuse | quotes the text, and names the version or variant found against `format`'s `versions()` or `variants()` |
+| `UuidFormat.ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint, UuidVariant variant, long version)` | every read of a UUID the options refuse | quotes the text, and names the `variant` or `version` found against `format`'s `variants()` or `versions()` |
 | `UuidFormat.WriteRefusal` | `syntax(CharSequence text, UuidFormat format, Reason reason, int index)` | `write(StringBuilder, String)` of a text not of the form | as the read's, of the caller's own `String` |
-| `UuidFormat.WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint)` | every write of a UUID the options refuse: of a `String`, a `UUID` or its halves, into a `StringBuilder` or a `byte[]` | as the read's; the text is the caller's `String`, or the library's spelling of the value |
+| `UuidFormat.WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint, UuidVariant variant, long version)` | every write of a UUID the options refuse: of a `String`, a `UUID` or its halves, into a `StringBuilder` or a `byte[]` | as the read's; the text is the caller's `String`, or the library's spelling of the value |
 
 A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller may
 know its call by it. A write of a `String` hands that `String`. A write of a `UUID` or of its halves hands the
@@ -227,8 +232,10 @@ UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new UuidFormat.Rea
         return new BadRequest("not a UUID at " + index);
     }
 
-    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint) {
-        return new BadRequest("not a UUID of the versions " + format.versions().orElseThrow());
+    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint,
+            UuidVariant variant, long version) {
+        String found = variant == UuidVariant.IETF ? "version " + version : "no version, being of " + variant;
+        return new BadRequest("a UUID of " + found + ", not of the versions " + format.versions().orElseThrow());
     }
 }).build();
 UUID id = ids.readUuid(text);
