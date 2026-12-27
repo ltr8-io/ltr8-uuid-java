@@ -804,9 +804,11 @@ public final class UuidFormat {
          *
          * @param format the format whose read refused it, whose {@link UuidFormat#variants()} and
          *        {@link UuidFormat#versions()} say what it admits
-         * @param variant the UUID's variant, as {@link Uuids#variant(java.util.UUID)} answers it and
-         *        {@link UuidFormat.Builder#variants} takes it
-         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at index 14 of the text, as
+         * @param variant the UUID's variant, read from the hexadecimal digit at {@code from + 19} of {@code text}, as
+         *        {@link Uuids#variant(java.util.UUID)} answers it and {@link UuidFormat.Builder#variants} takes it; its
+         *        ordinal is not {@link java.util.UUID#variant()}'s number (see {@link UuidVariant})
+         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at {@code from + 14} of
+         *        {@code text}, an index from the text's start as every index of a read is, as
          *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
          *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;
          *        of another variant that answers none
@@ -856,7 +858,8 @@ public final class UuidFormat {
          *
          * @param format the format whose write refused it
          * @param variant the UUID's variant, as {@link Uuids#variant(java.util.UUID)} answers it and
-         *        {@link UuidFormat.Builder#variants} takes it
+         *        {@link UuidFormat.Builder#variants} takes it; its ordinal is not {@link java.util.UUID#variant()}'s
+         *        number (see {@link UuidVariant})
          * @param version the four version bits as written, 0 to 15, the hexadecimal digit at index 14 of the text, as
          *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
          *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;

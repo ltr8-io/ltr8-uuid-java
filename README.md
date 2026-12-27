@@ -199,7 +199,9 @@ refusal is handed, after the constraint, what was found, whichever option refuse
 `Uuids.variant` answers it and the builder's `variants` takes it, and the version, a `long` of the four version bits
 as written, 0 to 15, as the builder's `versions` takes a version. The four bits are handed whatever the variant, and
 are a version only where the variant is `IETF`, where `Uuids.version` answers them; of another variant it answers
-none, and a caller tells the two apart by the variant. Both are read from the bits already in hand, and cost nothing.
+none, and a caller tells the two apart by the variant. A variant's ordinal is not the number the JDK's
+`UUID.variant()` answers: that is 0 for `NCS_COMPATIBLE`, 2 for `IETF`, 6 for `MICROSOFT_COMPATIBLE` and 7 for
+`RESERVED_FUTURE`. Both are read from the bits already in hand, and cost nothing.
 The library's own `UuidConstraintException` is not handed them, and holds the constraint alone.
 
 | Interface | Method | Reached by | What a caller does with it |

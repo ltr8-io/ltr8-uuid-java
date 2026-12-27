@@ -207,6 +207,57 @@ class RefusalHandedWhatWasFoundTest {
     }
 
     /**
+     * A format given both options, through every form: a UUID that breaks both is refused for the variant, which is
+     * judged first; one that breaks the variant alone for the variant; and one that breaks the version alone for the
+     * version. Each is handed the variant and the four bits found.
+     */
+    @Test
+    void aFormatOfBothOptionsHandsTheFirstBrokenWithWhatWasFound() {
+        Recording refusal = new Recording();
+        UuidFormat format = UuidFormat.builder().variants(UuidVariant.IETF, UuidVariant.MICROSOFT_COMPATIBLE)
+                .versions(4, 7).readRefusal(refusal).writeRefusal(refusal).build();
+        // An NCS UUID whose bits read 5: neither variant nor version admitted.
+        UUID both = UUID.fromString("919108f7-52d1-5320-7bac-f847db4148a8");
+        // A Microsoft-compatible UUID's bits read 6: the variant admitted, and no version, so versions refuses it.
+        UUID versionless = UUID.fromString("919108f7-52d1-6320-cbac-f847db4148a8");
+        // A reserved UUID whose bits read 4, a version admitted had it one: the variant alone refused.
+        UUID variantAlone = UUID.fromString("919108f7-52d1-4320-ebac-f847db4148a8");
+        // An IETF UUID of version 1: the version alone refused.
+        UUID versionAlone = UUID.fromString("919108f7-52d1-1320-9bac-f847db4148a8");
+        List<Handed> expected = List.of(new Handed(Constraint.VARIANTS, UuidVariant.NCS_COMPATIBLE, 5),
+                new Handed(Constraint.VERSIONS, UuidVariant.MICROSOFT_COMPATIBLE, 6),
+                new Handed(Constraint.VARIANTS, UuidVariant.RESERVED_FUTURE, 4),
+                new Handed(Constraint.VERSIONS, UuidVariant.IETF, 1));
+        List<UUID> uuids = List.of(both, versionless, variantAlone, versionAlone);
+        for (int i = 0; i < uuids.size(); i++) {
+            UUID uuid = uuids.get(i);
+            refusal.handed.clear();
+            List<Consumer<UuidFormat>> forms = forms(uuid);
+            for (Consumer<UuidFormat> form : forms) {
+                assertSame(ANSWER, assertThrows(IllegalStateException.class, () -> form.accept(format)),
+                        uuid::toString);
+            }
+            assertEquals(forms.size(), refusal.handed.size(), uuid::toString);
+            for (Handed handed : refusal.handed) {
+                assertEquals(expected.get(i), handed, uuid::toString);
+            }
+        }
+        assertEquals(true, format.isWritable(UUID.fromString("919108f7-52d1-7320-9bac-f847db4148a8")));
+    }
+
+    /** A variant's ordinal is not the JDK's number for it, as {@link UuidVariant}'s Javadoc says. */
+    @Test
+    void theJdksVariantNumberIsNotTheOrdinal() {
+        int[] jdk = {0, 2, 6, 7};
+        for (UUID uuid : uuids()) {
+            UuidVariant variant = variantOf(uuid.getLeastSignificantBits());
+            assertEquals(jdk[variant.ordinal()], uuid.variant(), uuid::toString);
+        }
+        assertEquals(List.of(0, 1, 2, 3), List.of(UuidVariant.NCS_COMPATIBLE.ordinal(), UuidVariant.IETF.ordinal(),
+                UuidVariant.MICROSOFT_COMPATIBLE.ordinal(), UuidVariant.RESERVED_FUTURE.ordinal()));
+    }
+
+    /**
      * The library's own refusal is unchanged: of its class alone, holding the constraint and nothing of the UUID, with
      * no cause, and the message it had, through every form.
      */
