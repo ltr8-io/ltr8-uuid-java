@@ -71,8 +71,11 @@ The suite is written to version 3 of the case format, the one version the reader
 capability, so no case is skipped. The reader proves each comparison it makes by its own tests, not by the suite:
 `HubRunnerTest` gives each comparison a planted wrong answer and runs the entry point over a planted suite, and
 `io.ltr8.vectors`' `HubSuiteCaseFaultsTest`, `HubSuiteCapabilitiesTest` and `HubSuiteEntryTest` plant faults of a case,
-of the README's table of capabilities and of a whole suite. A change to the reader keeps each of them failing where a
-comparison of it is turned off.
+of the README's table of capabilities and of a whole suite. Each form of `UuidFormat` and of its builder is asked, and
+each answer it gives is compared: a value, a text, an `Optional`, an end index, a boolean, a refusal and what a
+caller's refusal is handed. A change to the reader keeps each of them failing where a comparison of it is turned off.
+A line that tells a question's name without asking it, or asks another form under its name, is no test's to see, and
+is the review's.
 
 The build compiles for Java 21 on whichever JDK runs it. The tests run on that JDK, so a change is tested on Java 21
 and on the latest by running the build under each (`JAVA_HOME`).
@@ -308,8 +311,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - Every case of the hub's suite runs through `UuidFormat`'s reads and writes (`HubVectorsTest`): a `value`, the value
   read and the value a text refused for an option reads again with none, each through every write and check of the
   format of the case's options, with the library's refusal and a caller's, and the plain writes, `UUID.toString` and
-  `UuidFormat.STANDARD`'s, of a case of no options alone. Every question a case's shape asks is told to its judgement
-  by name, and a question left out is the reader's fault (`HubRunnerTest`). Its write appends
+  `UuidFormat.STANDARD`'s, of a case of no options alone; each text through every read, a read of the text held to
+  the text as given; and the options each format built answers. Every question a case's shape asks is told to its
+  judgement by name, and a question left out is the reader's fault (`HubRunnerTest`). Its write appends
   the text its read gives back as the same value, and refuses what that read would refuse, appending nothing then
   (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
   `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
