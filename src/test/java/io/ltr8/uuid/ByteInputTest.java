@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -36,7 +37,7 @@ import org.junit.jupiter.api.Test;
 class ByteInputTest {
 
     private static final String V1 = "c232ab00-9414-11ec-b3c8-9f6bdeced846";
-    private static final UuidParser<UUID> V7_ONLY = Uuids.parser().versions(7).build();
+    private static final UuidFormat V7_ONLY = UuidFormat.builder().versions(7).build();
 
     @ParameterizedTest
     @MethodSource("io.ltr8.uuid.CharSequenceInputTest#texts")
@@ -44,26 +45,26 @@ class ByteInputTest {
         byte[] buffer = ("{\"id\":\"" + text + "\"}").getBytes(StandardCharsets.UTF_8);
         int from = 7;
         int to = from + text.getBytes(StandardCharsets.UTF_8).length;
-        String expected = outcome(() -> Uuids.parse(text), 0);
-        assertEquals(expected, outcome(() -> Uuids.parse(buffer, from, to), -from));
-        assertEquals(outcome(() -> V7_ONLY.parse(text), 0), outcome(() -> V7_ONLY.parse(buffer, from, to), -from));
-        assertEquals(!expected.startsWith("syntax"), Uuids.isValid(buffer, from, to));
-        assertEquals(!expected.startsWith("syntax"), Uuids.tryParse(buffer, from, to).isPresent());
+        String expected = outcome(() -> UuidFormat.STANDARD.readUuid(text), 0);
+        assertEquals(expected, outcome(() -> UuidFormat.STANDARD.readUuid(buffer, from, to), -from));
+        assertEquals(outcome(() -> V7_ONLY.readUuid(text), 0), outcome(() -> V7_ONLY.readUuid(buffer, from, to), -from));
+        assertEquals(!expected.startsWith("syntax"), UuidFormat.STANDARD.isValid(buffer, from, to));
+        assertEquals(!expected.startsWith("syntax"), UuidFormat.STANDARD.tryReadUuid(buffer, from, to).isPresent());
     }
 
     @Test
     void theLengthIsRefusedAtTheEndOfAShortTextOrThe37thOctetOfALongOne() {
         byte[] buffer = ("[" + V1 + "00]").getBytes(StandardCharsets.US_ASCII);
-        assertEquals(Reason.LENGTH + " 10", syntax(() -> Uuids.parse(buffer, 1, 10)));
-        assertEquals(Reason.LENGTH + " 37", syntax(() -> Uuids.parse(buffer, 1, 38)));
-        assertEquals(Reason.LENGTH + " 4", syntax(() -> Uuids.parse(buffer, 4, 4)));
+        assertEquals(Reason.LENGTH + " 10", syntax(() -> UuidFormat.STANDARD.readUuid(buffer, 1, 10)));
+        assertEquals(Reason.LENGTH + " 37", syntax(() -> UuidFormat.STANDARD.readUuid(buffer, 1, 38)));
+        assertEquals(Reason.LENGTH + " 4", syntax(() -> UuidFormat.STANDARD.readUuid(buffer, 4, 4)));
     }
 
     @Test
     void aCallersRefusalIsHandedTheOctetsAsCharactersOfTheirValues() {
         byte[] buffer = ("\u00e9=" + V1.replace('9', '\u00e9') + ";").getBytes(StandardCharsets.UTF_8);
         List<String> calls = new ArrayList<>();
-        UuidRefusal<UUID> recording = UuidRefusal.of((text, from, to, reason, index) -> {
+        ReadRefusal recording = Answered.of((text, from, to, reason, index) -> {
             calls.add(text.length() + " " + text.subSequence(from, to) + " " + reason + " " + index + " "
                     + (int) text.charAt(index) + " " + text.toString().equals(new String(buffer,
                     StandardCharsets.ISO_8859_1)));
@@ -71,7 +72,8 @@ class ByteInputTest {
         }, (text, from, to, constraint, most, least) -> {
             throw new AssertionError(constraint);
         });
-        assertEquals(Uuids.NIL, Uuids.parser().reading(UUID::new, recording).build().parse(buffer, 3, buffer.length - 1));
+        assertEquals(Uuids.NIL, Answered.read(() -> UuidFormat.builder().readRefusal(recording).build().readUuid(buffer, 3,
+                buffer.length - 1)));
         assertEquals(List.of(buffer.length + " c232ab00-\u00c3\u00a9414-11ec-b3c8-\u00c3\u00a9f6bdeced846 "
                 + Reason.DIGIT + " 12 195 true"), calls);
     }
@@ -81,34 +83,40 @@ class ByteInputTest {
         byte[] buffer = ("=" + V1).getBytes(StandardCharsets.US_ASCII);
         UUID v1 = UUID.fromString(V1);
         List<String> calls = new ArrayList<>();
-        UuidRefusal<UUID> recording = new UuidRefusal<>() {
+        ReadRefusal recording = new ReadRefusal() {
             @Override
-            public UUID syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
                 throw new AssertionError("syntax");
             }
 
             @Override
-            public UUID constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint) {
+                UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+                long most = refused.getMostSignificantBits();
+                long least = refused.getLeastSignificantBits();
                 calls.add(text.subSequence(from, to) + " " + constraint + " " + new UUID(most, least));
-                return Uuids.MAX;
+                return new Answered(Uuids.MAX);
             }
         };
-        assertEquals(Uuids.MAX, Uuids.parser().versions(7).reading(UUID::new, recording).build().parse(buffer, 1, 37));
+        assertEquals(Uuids.MAX, Answered.read(() -> UuidFormat.builder().versions(7).readRefusal(recording).build()
+                .readUuid(buffer, 1, 37)));
         assertEquals(List.of(V1 + " " + Constraint.VERSIONS + " " + v1), calls);
         assertEquals(Constraint.VERSIONS,
-                assertThrows(UuidConstraintException.class, () -> V7_ONLY.parse(buffer, 1, 37)).constraint());
+                assertThrows(UuidConstraintException.class, () -> V7_ONLY.readUuid(buffer, 1, 37)).constraint());
     }
 
     @Test
     void aRangeOutsideTheArrayOrANullArrayIsRefusedAtEntry() {
         byte[] buffer = V1.getBytes(StandardCharsets.US_ASCII);
-        assertThrows(IndexOutOfBoundsException.class, () -> Uuids.parse(buffer, 3, 2));
-        assertThrows(IndexOutOfBoundsException.class, () -> Uuids.isValid(buffer, 0, 37));
-        assertThrows(IndexOutOfBoundsException.class, () -> V7_ONLY.tryParse(buffer, -1, 35));
+        assertThrows(IndexOutOfBoundsException.class, () -> UuidFormat.STANDARD.readUuid(buffer, 3, 2));
+        assertThrows(IndexOutOfBoundsException.class, () -> UuidFormat.STANDARD.isValid(buffer, 0, 37));
+        assertThrows(IndexOutOfBoundsException.class, () -> V7_ONLY.tryReadUuid(buffer, -1, 35));
         assertEquals("text", assertThrows(NullPointerException.class,
-                () -> Uuids.parse((byte[]) null, 0, 0)).getMessage());
+                () -> UuidFormat.STANDARD.readUuid((byte[]) null, 0, 0)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class,
-                () -> Uuids.isValid((byte[]) null, 0, 0)).getMessage());
+                () -> UuidFormat.STANDARD.isValid((byte[]) null, 0, 0)).getMessage());
     }
 
     /** What a throwing parse came to, a refusal's index moved by {@code by}. */

@@ -46,7 +46,7 @@ class VersionTest {
         String text = "01234567-89ab-" + Integer.toHexString(version) + "def-" + Integer.toHexString(variant)
                 + "123-456789abcdef";
         OptionalInt expected = variant >= 0x8 && variant <= 0xB ? OptionalInt.of(version) : OptionalInt.empty();
-        assertEquals(expected, Uuids.version(Uuids.parse(text)));
+        assertEquals(expected, Uuids.version(UuidFormat.STANDARD.readUuid(text)));
     }
 
     @ParameterizedTest
@@ -55,7 +55,7 @@ class VersionTest {
         String text = "ffffffff-ffff-" + Integer.toHexString(version) + "fff-" + Integer.toHexString(variant)
                 + "fff-ffffffffffff";
         OptionalInt expected = variant >= 0x8 && variant <= 0xB ? OptionalInt.of(version) : OptionalInt.empty();
-        assertEquals(expected, Uuids.version(Uuids.parse(text)));
+        assertEquals(expected, Uuids.version(UuidFormat.STANDARD.readUuid(text)));
     }
 
     @Test
@@ -70,12 +70,14 @@ class VersionTest {
 
     @Test
     void aVersionTheRfcGivesNoMeaningIsStillAnswered() {
-        assertEquals(OptionalInt.of(15), Uuids.version(Uuids.parse("00000000-0000-f000-8000-000000000000")));
+        assertEquals(OptionalInt.of(15),
+                Uuids.version(UuidFormat.STANDARD.readUuid("00000000-0000-f000-8000-000000000000")));
     }
 
     @Test
     void anotherFamilysFourBitsAreNotAVersion() {
-        assertEquals(OptionalInt.empty(), Uuids.version(Uuids.parse("00000000-0000-4000-c000-000000000000")));
+        assertEquals(OptionalInt.empty(),
+                Uuids.version(UuidFormat.STANDARD.readUuid("00000000-0000-4000-c000-000000000000")));
     }
 
     @Test

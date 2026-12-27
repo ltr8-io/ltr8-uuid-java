@@ -47,7 +47,8 @@ class RefusalMessageTest {
     @ParameterizedTest
     @MethodSource("messages")
     void theMessageNamesTheFaultAndTheIndexOrLength(String text, String message) {
-        assertEquals(message, assertThrows(UuidSyntaxException.class, () -> Uuids.parse(text)).getMessage());
+        assertEquals(message, assertThrows(UuidSyntaxException.class,
+                () -> UuidFormat.STANDARD.readUuid(text)).getMessage());
     }
 
     /**
@@ -56,19 +57,19 @@ class RefusalMessageTest {
      */
     @Test
     void theLengthCountsTheCharactersInCodePoints() {
-        assertEquals(37, found(() -> Uuids.parse(VALID + "\uD83D\uDE00")));
-        assertEquals(37, found(() -> Uuids.parse(new StringBuilder(VALID + "\uD83D\uDE00"))));
+        assertEquals(37, found(() -> UuidFormat.STANDARD.readUuid(VALID + "\uD83D\uDE00")));
+        assertEquals(37, found(() -> UuidFormat.STANDARD.readUuid(new StringBuilder(VALID + "\uD83D\uDE00"))));
         byte[] accented = (VALID + "\u00E9").getBytes(StandardCharsets.UTF_8);
-        assertEquals(37, found(() -> Uuids.parse(accented, 0, accented.length)));
+        assertEquals(37, found(() -> UuidFormat.STANDARD.readUuid(accented, 0, accented.length)));
         byte[] cut = (VALID + "\u0000\u0000").getBytes(StandardCharsets.US_ASCII);
         cut[36] = (byte) 0xE2;
         cut[37] = (byte) 0x82;
-        assertEquals(37, found(() -> Uuids.parse(cut, 0, cut.length)));
+        assertEquals(37, found(() -> UuidFormat.STANDARD.readUuid(cut, 0, cut.length)));
         byte[] surrogate = (VALID + "\u0000\u0000\u0000").getBytes(StandardCharsets.US_ASCII);
         surrogate[36] = (byte) 0xED;
         surrogate[37] = (byte) 0xA0;
         surrogate[38] = (byte) 0x80;
-        assertEquals(39, found(() -> Uuids.parse(surrogate, 0, surrogate.length)));
+        assertEquals(39, found(() -> UuidFormat.STANDARD.readUuid(surrogate, 0, surrogate.length)));
     }
 
     private static int found(Executable parse) {

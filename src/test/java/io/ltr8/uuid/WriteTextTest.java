@@ -36,7 +36,8 @@ class WriteTextTest {
 
     static Stream<UUID> uuids() {
         Random random = new Random(9562);
-        return Stream.concat(Stream.of(Uuids.NIL, Uuids.MAX, Uuids.parse("01234567-89AB-CDEF-FEDC-BA9876543210")),
+        return Stream.concat(Stream.of(Uuids.NIL, Uuids.MAX,
+                UuidFormat.STANDARD.readUuid("01234567-89AB-CDEF-FEDC-BA9876543210")),
                 Stream.generate(() -> new UUID(random.nextLong(), random.nextLong())).limit(200));
     }
 
@@ -45,35 +46,36 @@ class WriteTextTest {
     void theOctetsWrittenAreTheTextOfUuidToStringAndNothingElseChanges(UUID uuid) {
         byte[] buffer = new byte[44];
         Arrays.fill(buffer, (byte) '*');
-        assertEquals(41, Uuids.writeText(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits(), buffer, 5));
+        assertEquals(41, UuidFormat.STANDARD.write(buffer, 5, uuid.getMostSignificantBits(),
+                uuid.getLeastSignificantBits()));
         assertEquals("*****" + uuid + "***", new String(buffer, StandardCharsets.US_ASCII));
-        assertEquals(uuid, Uuids.parse(buffer, 5, 41));
+        assertEquals(uuid, UuidFormat.STANDARD.readUuid(buffer, 5, 41));
     }
 
     @ParameterizedTest
     @MethodSource("uuids")
     void theTextAppendedIsTheTextOfUuidToString(UUID uuid) {
         StringBuilder builder = new StringBuilder("id=");
-        Uuids.writeText(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits(), builder);
+        UuidFormat.STANDARD.write(builder, uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
         assertEquals("id=" + uuid, builder.toString());
-        assertEquals(uuid, Uuids.parse(builder, 3, 39));
+        assertEquals(uuid, UuidFormat.STANDARD.readUuid(builder, 3, 39));
     }
 
     @Test
     void aBufferTooShortFromTheOffsetIsRefusedBeforeAnythingIsWritten() {
         byte[] buffer = new byte[40];
-        assertThrows(IndexOutOfBoundsException.class, () -> Uuids.writeText(-1L, -1L, buffer, 5));
-        assertThrows(IndexOutOfBoundsException.class, () -> Uuids.writeText(-1L, -1L, buffer, -1));
-        assertThrows(IndexOutOfBoundsException.class, () -> Uuids.writeText(-1L, -1L, new byte[35], 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> UuidFormat.STANDARD.write(buffer, 5, -1L, -1L));
+        assertThrows(IndexOutOfBoundsException.class, () -> UuidFormat.STANDARD.write(buffer, -1, -1L, -1L));
+        assertThrows(IndexOutOfBoundsException.class, () -> UuidFormat.STANDARD.write(new byte[35], 0, -1L, -1L));
         assertArrayEquals(new byte[40], buffer);
-        assertEquals(40, Uuids.writeText(-1L, -1L, buffer, 4));
+        assertEquals(40, UuidFormat.STANDARD.write(buffer, 4, -1L, -1L));
     }
 
     @Test
     void aNullDestinationIsRefusedNamingIt() {
         assertEquals("destination", assertThrows(NullPointerException.class,
-                () -> Uuids.writeText(0L, 0L, (byte[]) null, 0)).getMessage());
-        assertEquals("destination", assertThrows(NullPointerException.class,
-                () -> Uuids.writeText(0L, 0L, (StringBuilder) null)).getMessage());
+                () -> UuidFormat.STANDARD.write((byte[]) null, 0, 0L, 0L)).getMessage());
+        assertEquals("sink", assertThrows(NullPointerException.class,
+                () -> UuidFormat.STANDARD.write((StringBuilder) null, 0L, 0L)).getMessage());
     }
 }

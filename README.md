@@ -10,13 +10,13 @@ https://ltr8.io.
 
 The value is `java.util.UUID`, and this library defines no UUID type of its own. `UUID` is immutable, is equal by
 its 128 bits and holds any 128 bits, so a type of this library's would carry nothing more, and would cost a conversion
-wherever it met code that uses `UUID`. What the library adds are functions over `UUID`, in the class `Uuids`, for
-what `UUID` lacks or answers otherwise: text read strictly to the RFC, from a `CharSequence`, whole or over a
-range, or from a range of octets; the text written into the caller's buffer; the 16 octets both ways; their order; the
-variant as a family; the version where the variant gives one; and the time of every time-based version. A
-`UuidParser` admits only the variants and versions it is given, and a caller can decide what a parse builds and what
-it does with a refusal. It makes no UUID: there is no clock, no randomness and no hashing here, so no version is
-generated (see [What is not covered](#what-is-not-covered)).
+wherever it met code that uses `UUID`. The text is read and written by a `UuidFormat`: strictly to the RFC, from a
+`CharSequence`, whole or over a range, or from a range of octets, and into the caller's `StringBuilder` or `byte[]`. A
+format admits only the variants and versions it is given, and a caller can decide what a read builds and what it
+throws for a refusal. What the library adds over `UUID` itself are functions in the class `Uuids`, for what `UUID`
+lacks or answers otherwise: the 16 octets both ways; their order; the variant as a family; the version where the
+variant gives one; and the time of every time-based version. It makes no UUID: there is no clock, no randomness and no
+hashing here, so no version is generated (see [What is not covered](#what-is-not-covered)).
 
 ## Requirements
 
@@ -42,7 +42,8 @@ generated (see [What is not covered](#what-is-not-covered)).
 ## A first look
 
 ```java
-UUID id = Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
+UuidFormat format = UuidFormat.STANDARD;
+UUID id = format.readUuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");
 id.toString();               // "017f22e2-79b0-7cc3-98c4-dc0c0c07398f": the JDK writes it in lower case
 Uuids.variant(id);           // IETF
 Uuids.version(id);           // OptionalInt[7]
@@ -50,31 +51,31 @@ Uuids.unixMillis(id);        // OptionalLong[1645557742000]
 Uuids.timestampInstant(id);  // Optional[2022-02-22T19:22:22Z]
 Uuids.toBytes(id);           // 16 octets: 0x01, 0x7f, 0x22, ...
 
-Uuids.timestampInstant(Uuids.parse("919108f7-52d1-4320-9bac-f847db4148a8"));  // Optional.empty: version 4 has no time
+Uuids.timestampInstant(format.readUuid("919108f7-52d1-4320-9bac-f847db4148a8"));  // Optional.empty: version 4 has no time
 
-UUID other = Uuids.parse("919108f7-52d1-4320-cbac-f847db4148a8");        // a Microsoft-compatible UUID
+UUID other = format.readUuid("919108f7-52d1-4320-cbac-f847db4148a8");   // a Microsoft-compatible UUID
 other.version();             // 4: the JDK answers the four bits whatever the variant
 Uuids.version(other);        // OptionalInt.empty: outside the IETF variant they are no version
 
-UUID high = Uuids.parse("80000000-0000-0000-0000-000000000000");
-UUID low = Uuids.parse("7fffffff-ffff-ffff-ffff-ffffffffffff");
+UUID high = format.readUuid("80000000-0000-0000-0000-000000000000");
+UUID low = format.readUuid("7fffffff-ffff-ffff-ffff-ffffffffffff");
 high.compareTo(low);                       // -1: the natural order compares the halves signed
 Uuids.OCTET_ORDER.compare(high, low);      // 1: the order of the octets and of the text
 new TreeSet<UUID>(Uuids.OCTET_ORDER);      // a set that iterates in that order
 ```
 
-Text in any other form is refused when it is parsed:
+Text in any other form is refused when it is read:
 
 ```java
 try {
-    Uuids.parse("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");
+    UuidFormat.STANDARD.readUuid("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");
 } catch (UuidSyntaxException e) {
     e.reason();        // DIGIT
     e.index();         // 0
     e.getMessage();    // expected a hexadecimal digit at index 0
 }
-Uuids.tryParse("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");   // Optional.empty, and no exception made
-Uuids.isValid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");      // true
+UuidFormat.STANDARD.tryReadUuid("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");   // Optional.empty, and no exception made
+UuidFormat.STANDARD.isValid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");         // true
 ```
 
 ## What it reads, and what it refuses
@@ -86,14 +87,14 @@ after, a group shorter or longer than its place, and a digit of another script a
 is in place, `LENGTH` at its 37th character or at the end of a text that is short. `UUID.fromString` accepts some of
 those, `1-2-3-4-5` among them.
 
-Every refusal of a parse is a `UuidParserException`, a sealed class that permits `UuidSyntaxException`, for text
-not of the form, and `UuidConstraintException`, for a UUID a parser's options refuse. A caller catches the one type and
+Every refusal of a read is a `UuidParserException`, a sealed class that permits `UuidSyntaxException`, for text not
+of the form, and `UuidConstraintException`, for a UUID a format's options refuse. A caller catches the one type and
 switches over it with no `default`, and the compiler checks that every kind is matched; or catches
-`IllegalArgumentException`, which it extends:
+`IllegalArgumentException`, which it extends. The name `UuidParserException` is the one released, and is kept:
 
 ```java
 try {
-    Uuids.parser().versions(7).build().parse(text);
+    UuidFormat.builder().versions(7).build().readUuid(text);
 } catch (UuidParserException e) {
     String why = switch (e) {
         case UuidSyntaxException s -> s.reason() + " at " + s.index();
@@ -111,42 +112,62 @@ every one before the refused character is ASCII, so it counts characters too.
 The 16 octets are in RFC 9562's order, network order, the most significant first, the order of the text's digits.
 Microsoft's mixed-endian GUID order, which reverses the octets of each of the first three groups, is not provided.
 
-## Use
+## The format
+
+`UuidFormat` reads a UUID's text and writes it under one set of options, from one object. `UuidFormat.builder()`
+takes the options `variants` and `versions`, and two refusals, `readRefusal` and `writeRefusal`, each of which answers
+the exception to throw and never a value; the library's own are the default. `UuidFormat.STANDARD` is the format of no
+option set. A format is immutable and not generic, and safe to share between threads where its two refusals are, as
+the library's own are.
 
 ```java
-UUID id = Uuids.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");          // UuidSyntaxException if not
-Optional<UUID> maybe = Uuids.tryParse(text);
-boolean isOne = Uuids.isValid(buffer, from, to);                         // a range of a larger CharSequence
-UUID fromOctets = Uuids.parse(utf8, from, to);                            // a range of a byte[], read in place
+UuidFormat v7 = UuidFormat.builder().versions(7).build();
+UUID id = v7.readUuid("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");     // UuidConstraintException for another version
+String asGiven = v7.readString("017F22E2-79B0-7CC3-98C4-DC0C0C07398F");  // judged, and kept in upper case
+Halves own = v7.readValue(text, Halves::new);                        // the caller's type, made from the two halves
+Optional<UUID> maybe = v7.tryReadUuid(text);                         // empty in place of a refusal
+boolean isOne = v7.isValid(buffer, from, to);                        // no refusal called, no exception made
+UUID fromOctets = v7.readUuid(utf8, from, to);                       // a range of a byte[], read in place
 
-int end = Uuids.writeText(id.getMostSignificantBits(), id.getLeastSignificantBits(), out, at);  // 36 octets at `at`
-Uuids.writeText(most, least, builder);                                    // appended, lower case, no String made
-end = Uuids.toBytes(id, out, end);                                        // the 16 octets at `end`
-UUID again = Uuids.ofBytes(out, end - 16);
+StringBuilder out = new StringBuilder();
+v7.write(out, id);                                                   // 017f22e2-79b0-7cc3-98c4-dc0c0c07398f
+v7.write(out, most, least);                                          // the halves a value function is handed
+v7.write(out, "017F22E2-79B0-7CC3-98C4-DC0C0C07398F");               // judged as readString judges it, as given
+int end = v7.write(bytes, at, id);                                   // 36 octets at `at`
+v7.isWritable(id);                                                   // true: a write would not refuse
 
-Uuids.version(id);                                                        // OptionalInt[7]
-Uuids.unixMillis(id);                                                     // OptionalLong[1645557742000]
-Uuids.timestampInstant(id);                                               // Optional[2022-02-22T19:22:22Z]
+end = Uuids.toBytes(id, bytes, end);                                 // the 16 octets at `end`
+UUID again = Uuids.ofBytes(bytes, end - 16);
 ```
 
-`writeText` writes RFC 9562's form in lower case, as `UUID.toString` does, from the two halves, so a caller holding
-them builds no `UUID` to write one. Each writer into a `byte[]` returns the index after what it wrote, and refuses an
-array too short from the offset with an `IndexOutOfBoundsException` before writing anything; a `StringBuilder` grows.
+Each read is named for what it answers: `readUuid`, a `UUID`; `readString`, the text as given; and `readValue`, what
+the caller's `UuidValue` makes of the two halves, given at the read and called once, after the options are judged, and
+never for a text refused. A value function may not return null: every read through it, `tryReadValue` too, throws a
+`NullPointerException` then, so that no read answers null and a null is never taken for a refusal.
+Each read takes a whole `CharSequence`, a range `(text, from, to)` of one, or a range of the octets of a `byte[]`, and
+has a `tryRead` beside it that answers empty in place of refusing. `isValid` is true exactly where the read would
+answer. Neither the quiet forms nor `isValid` call a refusal or make an exception.
 
-A configured parser admits only some variants or versions, and refuses the rest with a `UuidConstraintException`:
+A write appends the text that the same format's read gives back as the same value: RFC 9562's form in lower case, as
+`UUID.toString()` writes it. It refuses a UUID the options refuse, through the `WriteRefusal`, and appends nothing
+then. `isWritable`, of a `UUID`, of its halves or of a text, is true exactly where a write would succeed; it calls no
+refusal and allocates nothing. Of a text it is true exactly where `isValid` is, since a text is written where it is
+read. A write of a `String` appends it as given where `readString` reads it, and refuses it with the reason and index,
+or the constraint, that the read gives. Every 128 bits have a text, so no value is refused for want of one. A write
+into a `byte[]` returns the index after what it wrote, and refuses an array too short from the offset with an
+`IndexOutOfBoundsException` before judging or writing anything; a `StringBuilder` grows.
 
-```java
-UuidParser<UUID> timeOrdered = Uuids.parser().versions(7).build();
-timeOrdered.parse("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");                // a UUID
-timeOrdered.tryParse("919108f7-52d1-4320-9bac-f847db4148a8");             // Optional.empty(): version 4
-```
+"The same value" is the same 128 bits: an equal `UUID`, the same two halves, or for a `String` the same text. The
+one spelling a write chooses is lower case; the read takes either case, and a `String` written is kept in the case it
+was given.
 
-`UuidParser.ANY` is the parser with no option set. An option set is the set it holds: an unset `variants` or `versions`
-admits every UUID, and an empty one admits none, so no parser is built with it. A refusal names the option that refused:
-`variants` first, then `versions`, which refuses a UUID of a variant other than `IETF`, that variant alone having a
-version. A parser is immutable, and safe to share between threads where its two functions are, as the library's own are.
+An option set is the set it holds: an unset `variants` or `versions` admits every UUID, and an empty one admits none,
+so no format is built with it. A version is a `long`, given as `versions(long...)` or `versions(Collection<Long>)`, so
+that a value of any width is judged as given. The accessors `variants()` and `versions()` answer the list given, or
+empty where the option was not set. A refusal names the option that refused: `variants` first, then `versions`, which
+refuses a UUID of a variant other than `IETF`, that variant alone having a version.
 
-Options no parser can be built with are judged without building: `validate` calls the caller's `UuidOptionRefusal`
+Options no format can be built with are judged without building: `validate` calls the caller's `UuidOptionRefusal`
 once for each violation, with the option, what is wrong with it, the other option where two conflict, and the
 version out of range, so the caller words its own refusal from the values it set. Every violation is reported: an
 empty `variants`, then an empty `versions`, then a version outside 0 to 15, in the order given, then `versions` with
@@ -156,7 +177,7 @@ empty list is reported and no conflict is. `build()` is `validate` with a refusa
 
 ```java
 List<String> wrong = new ArrayList<>();
-Uuids.parser().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).validate((option, violation, other, value) ->
+UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).validate((option, violation, other, value) ->
         wrong.add(switch (violation) {
             case EMPTY -> option + " admits nothing";
             case OUT_OF_RANGE -> "no UUID has version " + value;
@@ -165,75 +186,71 @@ Uuids.parser().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).validate((op
 // [no UUID has version 16, VERSIONS conflicts with VARIANTS]
 ```
 
-## The caller's functions
+## The caller's refusals
 
-The library scans and judges; the caller can decide what is built, once, on the builder. `reading(value, refusal)`
-takes a `UuidValue<T>`, which makes the result from the UUID's two 64-bit halves, and a `UuidRefusal<T>`, which
-answers text not of the form (with the reason and the index `UuidSyntaxException` would carry) or a UUID the options
-refuse (with the constraint and the two halves), and `build()` gives a `UuidParser<T>`. Each function receives the
-text and the range given, so a function that captures nothing serves every call. A refusal returns the result or
-throws; what it returns is not judged again. The options are judged before the value function is called, so a
-refused UUID is never built. A parser built without `reading` makes a `UUID` with `UUID::new` and refuses with
-`UuidRefusal.throwing()`.
+The two refusals are interfaces nested in the format, `UuidFormat.ReadRefusal` and `UuidFormat.WriteRefusal`, so that
+a class that implements the refusals of two ltr8 libraries imports both; the rest of this section names them short.
+`UuidOptionRefusal`, the builder's, is the library's own name and stays where it is.
 
-`parse` answers through the two functions. `tryParse` makes its value with the value function and answers a refusal
-empty itself, never calling the refusal; a value function that returns null makes `tryParse` empty and `parse` return
-null. `isValid` and `violation` call neither function, and state what the options admit. `reading` returns a new
-builder with the options set so far, and leaves the one it is called on as it was; it refuses a null function at
-once, not at the first parse.
+Each refusal is handed the text of what was read or written first, then the format that refused, so that one
+refusal given to several formats reads their options back, then why. It is handed no value: a UUID's text is all of
+it, 36 characters, whose version is the digit at index 14 of the form and whose variant is read from the one at 19,
+and `UuidFormat.STANDARD.readUuid` of it makes the UUID where a caller wants one.
 
-Use it to throw an exception of your own without the library's being built first, to return values you already hold,
-or to validate and keep why:
+| Interface | Method | Reached by | What a caller does with it |
+|---|---|---|---|
+| `UuidFormat.ReadRefusal` | `syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index)` | every read of a text not of the form | names the place in its own buffer, by `index`, and words the refusal |
+| `UuidFormat.ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint)` | every read of a UUID the options refuse | quotes the text, and names the version or variant found against `format`'s `versions()` or `variants()` |
+| `UuidFormat.WriteRefusal` | `syntax(CharSequence text, UuidFormat format, Reason reason, int index)` | `write(StringBuilder, String)` of a text not of the form | as the read's, of the caller's own `String` |
+| `UuidFormat.WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint)` | every write of a UUID the options refuse: of a `String`, a `UUID` or its halves, into a `StringBuilder` or a `byte[]` | as the read's; the text is the caller's `String`, or the library's spelling of the value |
+
+A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller may
+know its call by it. A write of a `String` hands that `String`. A write of a `UUID` or of its halves hands the
+library's spelling, the text the write would have written: RFC 9562's form in lower case, the same whatever the
+format's options, as a view of 36 characters over the two halves, made only when the refusal is to be called. It costs
+32 bytes, and no `String` is made unless the caller asks one of it.
+
+An index is into the text from its start, not into the range. A read of octets hands a view of the caller's array, a
+`CharSequence` whose every character is the octet of its value, so a range and an index into it are a range and an
+index into the array. The view is made only for a refusal and only for the caller's own function. A value is never
+refused as syntax: every 128 bits have a text. No method has a default. Each answers the exception the format throws,
+and its answer is thrown as it is: a refusal that answers an exception it holds allocates nothing. A refusal that
+answers null makes the format throw a `NullPointerException`. `ReadRefusal.throwing()` and `WriteRefusal.throwing()`
+answer `UuidSyntaxException` and `UuidConstraintException`.
+
+Use it to throw an exception of your own without the library's being built first, or to validate and keep why:
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
-UuidParser<UUID> ids = Uuids.parser().versions(7).reading(UUID::new, UuidRefusal.of(
-        (text, from, to, reason, index) -> { throw new BadRequest("not a UUID at " + index); },
-        (text, from, to, constraint, most, least) -> { throw new BadRequest("not a version 7 UUID"); }))
-        .build();
-UUID id = ids.parse(text);
-UUID read = ids.parse(buffer, from, to);
+UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new UuidFormat.ReadRefusal() {
+    public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
+        return new BadRequest("not a UUID at " + index);
+    }
+
+    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint) {
+        return new BadRequest("not a UUID of the versions " + format.versions().orElseThrow());
+    }
+}).build();
+UUID id = ids.readUuid(text);
 
 // An interned value: the nil UUID is the instance held, and nothing is allocated for it.
-UuidParser<UUID> interning = Uuids.parser()
-        .reading((most, least) -> most == 0 && least == 0 ? Uuids.NIL : new UUID(most, least),
-                UuidRefusal.throwing())
-        .build();
-
-// A validating parser that says why: TRUE where isValid is true, and FALSE, with the reason and index kept.
-final class Why { Enum<?> code; int index = -1; }
-Why why = new Why();
-UuidParser<Boolean> valid = Uuids.parser().reading((most, least) -> Boolean.TRUE, UuidRefusal.of(
-        (text, from, to, reason, index) -> { why.code = reason; why.index = index; return Boolean.FALSE; },
-        (text, from, to, constraint, most, least) -> { why.code = constraint; return Boolean.FALSE; }))
-        .build();
+UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && least == 0 ? Uuids.NIL
+        : new UUID(most, least));
 ```
-
-A parser is immutable, and safe to share between threads where its two functions are. `UuidRefusal.throwing()`
-throws `UuidSyntaxException` and `UuidConstraintException` exactly as `parse` does, so a caller with a value function
-of its own keeps the library's exceptions. `syntax` and `constraint` are both required, and `UuidRefusal.of` takes one
-function for each:
-
-```java
-UuidParser<UUID> orNil = Uuids.parser().reading(UUID::new, UuidRefusal.of(
-        (text, from, to, reason, index) -> Uuids.NIL,
-        (text, from, to, constraint, most, least) -> Uuids.NIL)).build();
-```
-
-The same two functions serve text and octets. Over octets the refusal is handed them as a `CharSequence` whose every
-character is the octet of its value, so a range and an index into it are a range and an index into the array; it is
-made only for a refusal and only for the caller's own function.
 
 ## The public types
 
 | Task                                   | Member                                                                                     |
 |----------------------------------------|--------------------------------------------------------------------------------------------|
-| Read a UUID's text                     | `Uuids.parse`, throwing `UuidSyntaxException`; `Uuids.tryParse`, `Uuids.isValid`           |
+| Read a UUID's text                     | `UuidFormat.readUuid`, throwing `UuidSyntaxException`; `tryReadUuid`, `isValid`             |
+| Read the text as given, judged         | `UuidFormat.readString`, `tryReadString`                                                   |
+| Read into the caller's type            | `UuidFormat.readValue(text, UuidValue)`, `tryReadValue`                                    |
 | Read a range, or octets                | each of those over `(CharSequence, from, to)` and over `(byte[], from, to)`                |
-| Decide what is built and refused       | `Uuids.parser()…reading(UuidValue, UuidRefusal).build()`, a `UuidParser<T>`               |
-| Admit only some variants or versions   | `Uuids.parser()`, a `UuidParser.Builder<UUID>`; `UuidParser`, throwing `UuidConstraintException` |
-| Judge options without building         | `UuidParser.Builder.validate(UuidOptionRefusal)`                                           |
-| Write the text into a buffer           | `Uuids.writeText(most, least, byte[], offset)`, `Uuids.writeText(most, least, StringBuilder)` |
+| Admit only some variants or versions   | `UuidFormat.builder()…build()`, throwing `UuidConstraintException`; `UuidFormat.STANDARD`  |
+| Decide what a refusal throws           | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, `writeRefusal(UuidFormat.WriteRefusal)` |
+| Judge options without building         | `UuidFormat.Builder.validate(UuidOptionRefusal)`                                           |
+| Write the text                         | `UuidFormat.write(StringBuilder, …)` of a `UUID`, its halves or a `String`; `write(byte[], offset, …)` |
+| Whether a write would succeed          | `UuidFormat.isWritable(UUID)`, `isWritable(most, least)`, `isWritable(CharSequence)`        |
 | To and from the 16 octets              | `Uuids.toBytes(UUID)`, `Uuids.ofBytes(byte[])`, and each at an offset of a `byte[]`        |
 | The variant, as a family               | `Uuids.variant(UUID)`, a `UuidVariant`                                                     |
 | The version, where the variant has one | `Uuids.version(UUID)`, an `OptionalInt`                                                    |
@@ -242,7 +259,7 @@ made only for a refusal and only for the caller's own function.
 | The all-zero and all-one UUIDs         | `Uuids.NIL`, `Uuids.MAX`                                                                   |
 | Why and where text was refused         | `UuidSyntaxException.reason()`, a `UuidSyntaxException.Reason`; `index()`                  |
 | Which option refused a UUID            | `UuidConstraintException.constraint()`, a `UuidConstraintException.Constraint`             |
-| Catch every refusal of a parse         | `UuidParserException`, sealed: a `UuidSyntaxException` or a `UuidConstraintException`      |
+| Catch every refusal of a read          | `UuidParserException`, sealed: a `UuidSyntaxException` or a `UuidConstraintException`      |
 | Write the text as a `String`           | `UUID.toString()`, the JDK's                                                               |
 | The two 64-bit halves                  | `getMostSignificantBits()`, `getLeastSignificantBits()`, `new UUID(long, long)`, the JDK's |
 
@@ -250,17 +267,49 @@ made only for a refusal and only for the caller's own function.
 families a UUID's layout can belong to: `NCS_COMPATIBLE`, `IETF`, `MICROSOFT_COMPATIBLE` and `RESERVED_FUTURE`.
 `UuidSyntaxException.Reason` has three: `LENGTH`, `SEPARATOR` and `DIGIT`. `UuidConstraintException.Constraint` has
 two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option`) and what is wrong with it
-(`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidRefusal` and `UuidOptionRefusal` are the
-caller's functions.
+(`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidFormat.ReadRefusal`,
+`UuidFormat.WriteRefusal` and `UuidOptionRefusal` are the caller's functions.
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
 constraint, keeps a default arm. A new kind of refusal, a new subtype of `UuidParserException`, is a change a caller
 sees: it breaks a switch over `UuidParserException` with no `default`.
+
+## What was removed
+
+The format replaces the parser, and every static function of `Uuids` that was a call on `UuidFormat.STANDARD`. Each
+removed member, and what a caller writes in its place:
+
+| Removed | In its place |
+|---|---|
+| `Uuids.parse(CharSequence)`, `(CharSequence, int, int)`, `(byte[], int, int)` | `UuidFormat.STANDARD.readUuid` of the same arguments |
+| `Uuids.tryParse` of the same three | `UuidFormat.STANDARD.tryReadUuid` |
+| `Uuids.isValid` of the same three | `UuidFormat.STANDARD.isValid` |
+| `Uuids.writeText(long most, long least, byte[], int offset)` | `UuidFormat.STANDARD.write(byte[], offset, most, least)` |
+| `Uuids.writeText(long most, long least, StringBuilder)` | `UuidFormat.STANDARD.write(StringBuilder, most, least)` |
+| `Uuids.parser()`, a `UuidParser.Builder<UUID>` | `UuidFormat.builder()`, a `UuidFormat.Builder` |
+| `UuidParser<T>` | `UuidFormat`, which is not generic |
+| `UuidParser.ANY` | `UuidFormat.STANDARD` |
+| `UuidParser.Builder.variants`, `versions(long...)`, `validate`, `build` | the same on `UuidFormat.Builder` |
+| `UuidParser.Builder.versions(Collection<Integer>)` | `UuidFormat.Builder.versions(Collection<Long>)`, or `versions(long...)` |
+| `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
+| `UuidParser.parse` of the three inputs | `readUuid`, or `readValue(…, value)` for a value of the caller's |
+| `UuidParser.tryParse` of the three inputs | `tryReadUuid`, or `tryReadValue(…, value)` |
+| `UuidParser.isValid` | `UuidFormat.isValid` |
+| `UuidParser.violation(UUID)`, an `Optional<Constraint>` | `UuidFormat.isWritable(UUID)`, a `boolean`; a caller who wants the constraint writes, and its `WriteRefusal` is handed it |
+| `UuidParser.variants()`, a `List<UuidVariant>`, empty where unset | `UuidFormat.variants()`, an `Optional<List<UuidVariant>>`, empty where unset |
+| `UuidParser.versions()`, a `List<Integer>`, empty where unset | `UuidFormat.versions()`, an `Optional<List<Long>>`, empty where unset |
+| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `UuidFormat.ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides; `constraint` is handed the text and not the halves |
+| `UuidRefusal.throwing()` | `UuidFormat.ReadRefusal.throwing()` |
+| `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `UuidFormat.ReadRefusal` is a class of the caller's with both methods |
+
+A refusal of the parser that answered a value in place of throwing has no equal: a format's read answers a value or
+throws. A caller that wants a value for a refused text calls `tryReadValue` and supplies it, or catches what its
+`ReadRefusal` answers.
 
 ## Conformance to RFC 9562
 
 - **The text is the RFC's one form.** 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by
   single hyphens, the digits in upper case, lower case or both. Nothing else is accepted. `UUID.toString()` and
-  `Uuids.writeText` write the same form in lower case.
+  `UuidFormat.write` write the same form in lower case.
 - **The octets are in network order**, the most significant first, which is the order the RFC sets for every field
   and the order of the digits in the text.
 - **The variant is read from the leading bits of the ninth octet**, the first digit of the fourth group: `0` to `7`
@@ -281,8 +330,8 @@ sees: it breaks a switch over `UuidParserException` with no `default`.
 
 ## Rules a newcomer meets
 
-- **Parse with `Uuids`, never `UUID.fromString`.** `UUID.fromString` takes text the RFC does not:
-  `UUID.fromString("1-2-3-4-5")` is `00000001-0002-0003-0004-000000000005`. `Uuids.parse` is strict: braces
+- **Read with `UuidFormat`, never `UUID.fromString`.** `UUID.fromString` takes text the RFC does not:
+  `UUID.fromString("1-2-3-4-5")` is `00000001-0002-0003-0004-000000000005`. `UuidFormat.readUuid` is strict: braces
   (`{...}`), a `urn:uuid:` prefix, the 32 digits without hyphens, a space or line break before or after, and a group
   shorter or longer than its place are all refused. A digit is ASCII `0`-`9`, `a`-`f` or `A`-`F` and nothing else:
   FULLWIDTH DIGIT ONE (U+FF11) and ARABIC-INDIC DIGIT ONE (U+0661), which `Character.digit` takes as digits, are
@@ -299,9 +348,9 @@ sees: it breaks a switch over `UuidParserException` with no `default`.
   text's length, and quotes nothing; no accessor answers the text or the UUID it names, and it has no cause. A length
   refused is counted in code points, and of octets in the characters UTF-8 decodes them to, each maximal subpart of a
   sequence that is no UTF-8 (Unicode §3.9) one. A caller that wants to show the text it refused quotes it itself, with
-  ltr8-unicode-units' `io.ltr8.unicode.units.Quote`, and one that wants the UUID an option refused binds a
-  `UuidRefusal`, whose `constraint` is handed its two halves.
-- **Write with `UUID.toString()`**, or with `Uuids.writeText` into a buffer of your own, which give the RFC's form in
+  ltr8-unicode-units' `io.ltr8.unicode.units.Quote`, and one that wants the UUID an option refused gives the format a
+  `ReadRefusal`, whose `constraint` is handed its text.
+- **Write with `UUID.toString()`**, or with `UuidFormat.write` into a buffer of your own, which give the RFC's form in
   lower case whatever case was read.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
   number, and cannot be changed: it puts `80000000-0000-0000-0000-000000000000` before
@@ -321,7 +370,7 @@ sees: it breaks a switch over `UuidParserException` with no `default`.
   can report a version it does not have: `919108f7-52d1-4320-cbac-f847db4148a8` is Microsoft-compatible, and
   `UUID.version()` says 4. `Uuids.version` is empty for every variant but `IETF`, `NIL` and `MAX` among them.
 - **Any 128 bits are a UUID.** Nothing checks that the bits follow a layout: a version 7 whose time is in the future,
-  or a version 0, is parsed, converted and ordered like any other, unless a `UuidParser` is told to admit only some
+  or a version 0, is read, converted and ordered like any other, unless a `UuidFormat` is told to admit only some
   versions.
 - **The time is read as UTC.** RFC 9562 lets a maker of version 1 that has no UTC use its local time instead, which
   nothing in the UUID records. Version 7 is read to the millisecond: a finer fraction its maker may have put in the
@@ -330,65 +379,55 @@ sees: it breaks a switch over `UuidParserException` with no `default`.
   last 8, and `new UUID(most, least)` takes them in that order.
 - **No array is shared.** `Uuids.toBytes(UUID)` returns a new array on each call, and `Uuids.ofBytes` reads the array
   it is given and keeps nothing of it.
-- **`null` is refused** with a `NullPointerException` naming the argument. The options of a parser are the exception: a
+- **`null` is refused** with a `NullPointerException` naming the argument. The options of a format are the exception: a
   null given to the builder's `variants` or `versions`, or a list that holds a null, is refused as it is given, with a
   `NullPointerException` whose message is the JDK's, or which has none, so it may not name the argument.
 
-## What a parse allocates
+## What a read allocates
 
 Bytes allocated per call, for `919108f7-52d1-4320-9bac-f847db4148a8`, refused with its last digit a `g`. **Beyond the
 value** is what a successful call allocates and drops: its bytes less those of `new UUID(most, least)`. A
-`tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a `boolean`, the figure is
+`tryRead`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a `boolean`, the figure is
 everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of it the stack
-trace, which grows with the caller's stack: these were measured with the parse called from a frame 103 deep.
+trace, which grows with the caller's stack: these were measured with the read called from a frame 103 deep.
 
 The text is read by index and never copied short of a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `Uuids.parse` | `UUID` (32) | 0 | 2,880 | |
-| `Uuids.tryParse` | `Optional<UUID>` | 16: the `Optional` | | 0 |
-| `Uuids.isValid` | `boolean` | 0 | | 0 |
-| `UuidParser.ANY.parse` | `UUID` (32) | 0 | 2,880 | |
-| `UuidParser.ANY.tryParse` | `Optional<UUID>` | 16 | | 0 |
-| `UuidParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| `versions(4, 7)` parser, `.parse` | `UUID` (32) | 0 | 2,792, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
-| the same parser, `.tryParse` | `Optional<UUID>` | 16 | | 0 |
-| the same parser, `.isValid` | `boolean` | 0 | | 0 |
-| `Uuids.parse(byte[], from, to)`, `UuidParser.parse(byte[], from, to)` | `UUID` (32) | 0 | 2,896; by a constraint 2,808 | |
-| `tryParse(byte[], from, to)`, either | `Optional<UUID>` | 16 | | 0 |
+| `UuidFormat.STANDARD.readUuid` | `UUID` (32) | 0 | 2,880 | |
+| `UuidFormat.STANDARD.tryReadUuid` | `Optional<UUID>` | 16: the `Optional` | | 0 |
+| `UuidFormat.STANDARD.isValid` | `boolean` | 0 | | 0 |
+| `versions(4, 7)` format, `.readUuid` | `UUID` (32) | 0 | 2,792, version 1's `c232ab00-9414-11ec-b3c8-9f6bdeced846` | |
+| the same format, `.tryReadUuid` | `Optional<UUID>` | 16 | | 0 |
+| the same format, `.isValid` | `boolean` | 0 | | 0 |
+| `readUuid(byte[], from, to)`, either format | `UUID` (32) | 0 | 2,896; by a constraint 2,808 | |
+| `tryReadUuid(byte[], from, to)`, either | `Optional<UUID>` | 16 | | 0 |
 | `isValid(byte[], from, to)`, either | `boolean` | 0 | | 0 |
+| `readValue`, a value function returning a held value | the value | 0; `tryReadValue` 16, the `Optional` | | 0 |
+| `readString` of a whole `String` | the `String` itself | 0 | | 0 |
 
-A refusal thrown over octets costs 16 bytes more, the `CharSequence` it is handed. What is written into the caller's
-buffer allocates nothing: `writeText` into a `byte[]`, `writeText` into a `StringBuilder` with room for the 36
-characters, and `toBytes(uuid, destination, offset)`; `ofBytes(octets, offset)` allocates the `UUID` alone.
-
-A parser built with the caller's functions (`Uuids.parser()…reading(value, refusal).build()`, with no option and
-with `versions(4, 7)`), each measured whole, ranged, over a `StringBuilder` and over a range of octets; the version-1
-text is the constraint refusal. A held value or sentinel is a `UUID` the function holds in a static field, and the
-functions capture nothing. The parser makes the function its `tryParse` calls once, when it is built, so a call
-captures nothing.
-
-| Functions | On success | Refusal of the text | Refusal by a constraint |
-|---|---|---|---|
-| `UUID::new`, `UuidRefusal.throwing()` | the `UUID` (32), nothing beyond | 2,880; over octets 2,896 | 2,792; over octets 2,808 |
-| a value function returning a held `UUID`, a refusal returning a held sentinel | 0; `tryParse` 16, the `Optional` | 0; over octets 16 | 0; over octets 16 |
-| the validating `UuidParser<Boolean>`: `Boolean.TRUE`, and a refusal that keeps the reason and index and answers `Boolean.FALSE` | 0 | 0; over octets 16 | 0 |
+A refusal thrown over octets costs 16 bytes more, the `CharSequence` it is handed. A format's refusal that answers an
+exception it holds allocates nothing, but the view of the octets over a `byte[]`, 16 bytes. A format's write allocates
+nothing: of a `UUID`, of its halves or of a `String`, into a `StringBuilder` with room for the 36 characters or into a
+`byte[]`. A refused write of a `UUID` or of its halves makes the 32-byte spelling its refusal is handed: a refusal
+that answers an exception it holds allocates that alone, and a thrown one 2,824. `toBytes(uuid, destination, offset)`
+allocates nothing, and `ofBytes(octets, offset)` the `UUID` alone.
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
 object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
 on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
-`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates,
+`Optional` a `tryReadUuid` returns, at some call sites and not at others. So each figure is the most a call allocates,
 a thrown refusal's at the depth of stack stated.
 
-`UuidParseAllocationTest` holds these figures: exactly zero where the figure is zero, exactly the bytes of the same
-objects built by the test where a call returns a value, the `UUID`, the `Optional` around it or the view of the
-octets, and the figure as a ceiling for a thrown refusal, which fails the test only by allocating more: a figure
-guards against a regression, and a JDK that allocates less has made none. A thrown refusal is measured from a stack
-made up to the same depth whatever runs the test, and `parseAllocation` sets the object layout the figures are of,
-which is every JDK's default from 21 to 26, so they come out the same on Java 21 to 27. `./gradlew parseAllocation`
-runs it, and `test` runs it.
+`UuidParseAllocationTest` holds these figures: exactly zero where the figure is zero,
+exactly the bytes of the same objects built by the test where a call returns a value, the `UUID`, the `Optional`
+around it or the view of the octets, and the figure as a ceiling for a thrown refusal, which fails the test only by
+allocating more: a figure guards against a regression, and a JDK that allocates less has made none. A thrown refusal
+is measured from a stack made up to the same depth whatever runs the test, and `parseAllocation` sets the object
+layout the figures are of, which is every JDK's default from 21 to 26, so they come out the same on Java 21 to 27.
+`./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
@@ -399,18 +438,19 @@ a `UUID` a caller's value function may not want, and off its own fast path it is
 `+1234567-89ab-cdef-0123-456789abcdef`, so its answer is not this grammar's.
 
 Nanoseconds a call, median of 14 timed runs over two JVMs, cycling through 1,024 distinct version-4 texts, JDK 25.0.2,
-Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one:
+Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one. These were measured of 1.0.0's
+`Uuids` and `UuidParser`, whose reading and writing the format's methods named here do in the same steps; the format
+itself has not been timed:
 
 | | ns | The JDK's |
 |---|---|---|
-| `Uuids.parse`, a `String`, a range of one, or a `StringBuilder` | 25 | `UUID.fromString`: 18 |
-| `Uuids.tryParse` | 41 | |
-| `Uuids.isValid` | 27 | |
-| `versions(4, 7)` parser, `.parse` | 25 | |
-| a parser built with `reading(UUID::new, throwing())`, `.parse` | 25 | |
-| `Uuids.parse(byte[], from, to)` / `isValid` / that parser's `.parse(byte[], from, to)` | 22 / 22 / 23 | |
-| `Uuids.writeText` into a `byte[]` | 6.1 | `UUID.toString()`: 7.9 |
-| `Uuids.writeText` into a `StringBuilder` | 25 | `append(uuid.toString())`: 9.6 |
+| `readUuid`, a `String`, a range of one, or a `StringBuilder` | 25 | `UUID.fromString`: 18 |
+| `tryReadUuid` | 41 | |
+| `isValid` | 27 | |
+| a `versions(4, 7)` format, `.readUuid` | 25 | |
+| `readUuid(byte[], from, to)` / `isValid(byte[], from, to)` | 22 / 22 | |
+| `write(byte[], offset, most, least)` | 6.1 | `UUID.toString()`: 7.9 |
+| `write(StringBuilder, most, least)` | 25 | `append(uuid.toString())`: 9.6 |
 
 The JDK writes a `UUID`'s text into a `String` of its own faster than a `StringBuilder` takes one character at a time,
 so `append(uuid.toString())` is quicker where a `String` and the `UUID` it is written from are allocations the
@@ -431,7 +471,7 @@ caller can afford.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it too
+./gradlew parseAllocation        # what each read and write allocates, in the interpreter; `test` runs it too
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-uuid:1.0.1-SNAPSHOT in ~/.m2
 ```
 

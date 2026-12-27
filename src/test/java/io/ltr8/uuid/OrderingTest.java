@@ -55,7 +55,7 @@ class OrderingTest {
 
     private static List<UUID> parsed(List<String> texts) {
         List<UUID> out = new ArrayList<>();
-        texts.forEach(text -> out.add(Uuids.parse(text)));
+        texts.forEach(text -> out.add(UuidFormat.STANDARD.readUuid(text)));
         return out;
     }
 
@@ -87,29 +87,30 @@ class OrderingTest {
         for (String a : ASCENDING) {
             for (String b : ASCENDING) {
                 assertEquals(Integer.signum(a.compareTo(b)),
-                        Integer.signum(Uuids.OCTET_ORDER.compare(Uuids.parse(a), Uuids.parse(b))), a + " to " + b);
+                        Integer.signum(Uuids.OCTET_ORDER.compare(UuidFormat.STANDARD.readUuid(a),
+                                UuidFormat.STANDARD.readUuid(b))), a + " to " + b);
             }
         }
     }
 
     @Test
     void aTopBitSetInTheFirstHalfOrdersAfterOneClear() {
-        UUID high = Uuids.parse("80000000-0000-0000-0000-000000000000");
-        UUID low = Uuids.parse("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        UUID high = UuidFormat.STANDARD.readUuid("80000000-0000-0000-0000-000000000000");
+        UUID low = UuidFormat.STANDARD.readUuid("7fffffff-ffff-ffff-ffff-ffffffffffff");
         assertTrue(Uuids.OCTET_ORDER.compare(high, low) > 0);
     }
 
     @Test
     void theNaturalOrderPutsThatPairTheOtherWay() {
-        UUID high = Uuids.parse("80000000-0000-0000-0000-000000000000");
-        UUID low = Uuids.parse("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        UUID high = UuidFormat.STANDARD.readUuid("80000000-0000-0000-0000-000000000000");
+        UUID low = UuidFormat.STANDARD.readUuid("7fffffff-ffff-ffff-ffff-ffffffffffff");
         assertTrue(high.compareTo(low) < 0);
     }
 
     @Test
     void aTopBitSetInTheSecondHalfOrdersAfterOneClear() {
-        UUID high = Uuids.parse("00000000-0000-0000-8000-000000000000");
-        UUID low = Uuids.parse("00000000-0000-0000-7fff-ffffffffffff");
+        UUID high = UuidFormat.STANDARD.readUuid("00000000-0000-0000-8000-000000000000");
+        UUID low = UuidFormat.STANDARD.readUuid("00000000-0000-0000-7fff-ffffffffffff");
         assertTrue(Uuids.OCTET_ORDER.compare(high, low) > 0);
     }
 

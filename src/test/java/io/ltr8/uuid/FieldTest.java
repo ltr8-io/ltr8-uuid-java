@@ -55,13 +55,15 @@ class FieldTest {
     @ParameterizedTest
     @MethodSource("variants")
     void theVariantIsReadFromTheFirstDigitOfTheFourthGroup(char digit, UuidVariant variant) {
-        assertEquals(variant, Uuids.variant(Uuids.parse("00000000-0000-0000-" + digit + "000-000000000000")));
+        assertEquals(variant,
+                Uuids.variant(UuidFormat.STANDARD.readUuid("00000000-0000-0000-" + digit + "000-000000000000")));
     }
 
     @ParameterizedTest
     @MethodSource("variants")
     void theVariantIgnoresEveryOtherBit(char digit, UuidVariant variant) {
-        assertEquals(variant, Uuids.variant(Uuids.parse("ffffffff-ffff-ffff-" + digit + "fff-ffffffffffff")));
+        assertEquals(variant,
+                Uuids.variant(UuidFormat.STANDARD.readUuid("ffffffff-ffff-ffff-" + digit + "fff-ffffffffffff")));
     }
 
     @Test
@@ -92,11 +94,11 @@ class FieldTest {
 
     @Test
     void theTextOfNilParsesToNil() {
-        assertEquals(Uuids.NIL, Uuids.parse("00000000-0000-0000-0000-000000000000"));
+        assertEquals(Uuids.NIL, UuidFormat.STANDARD.readUuid("00000000-0000-0000-0000-000000000000"));
     }
 
     @Test
     void theTextOfMaxParsesToMax() {
-        assertEquals(Uuids.MAX, Uuids.parse("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"));
+        assertEquals(Uuids.MAX, UuidFormat.STANDARD.readUuid("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"));
     }
 }

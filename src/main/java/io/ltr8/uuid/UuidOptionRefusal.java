@@ -16,21 +16,21 @@
 package io.ltr8.uuid;
 
 /**
- * Answers an option of a {@link UuidParser.Builder} that no parser can be built with, given as arguments and not as
- * an exception: what {@link UuidParser.Builder#validate} calls once for each violation, so that the caller, who holds
- * the values it set, words its own refusal. {@link UuidParser.Builder#build()} is its caller with a refusal that
+ * Answers an option of a {@link UuidFormat.Builder} that no format can be built with, given as arguments and not as
+ * an exception: what {@link UuidFormat.Builder#validate} calls once for each violation, so that the caller, who holds
+ * the values it set, words its own refusal. {@link UuidFormat.Builder#build()} is its caller with a refusal that
  * throws.
  */
 @FunctionalInterface
 public interface UuidOptionRefusal {
 
-    /** An option of {@link UuidParser.Builder}. */
+    /** An option of {@link UuidFormat.Builder}. */
     enum Option {
 
-        /** {@link UuidParser.Builder#variants(java.util.Collection)}. */
+        /** {@link UuidFormat.Builder#variants(java.util.Collection)}. */
         VARIANTS,
 
-        /** {@link UuidParser.Builder#versions(java.util.Collection)}. */
+        /** {@link UuidFormat.Builder#versions(java.util.Collection)}. */
         VERSIONS
     }
 

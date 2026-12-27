@@ -16,8 +16,9 @@
 package io.ltr8.uuid;
 
 /**
- * Thrown by {@link Uuids#parse}, and by {@link UuidRefusal#throwing()} in any parse given it, when the text is not a
- * UUID's 36-character form, and by nothing else.
+ * Thrown by {@link UuidFormat.ReadRefusal#throwing()} and {@link UuidFormat.WriteRefusal#throwing()}, a
+ * {@link UuidFormat}'s refusals unless it is given others, when the text is not a UUID's 36-character form, and by
+ * nothing else.
  * {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every port of this
  * library; the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to
  * log</b>: its message states the reason, the index and the text's length, counted in code points, each maximal
@@ -57,8 +58,9 @@ public final class UuidSyntaxException extends UuidParserException {
     private final Reason reason;
     private final int index;
 
-    UuidSyntaxException(Reason reason, int index, CharSequence text, int from, int to) {
-        super(message(reason, index, text, from, to));
+    /** Of a text of {@code length} code points, a count {@link Reason#LENGTH} alone words. */
+    UuidSyntaxException(Reason reason, int index, int length) {
+        super(message(reason, index, length));
         this.reason = reason;
         this.index = index;
     }
@@ -78,11 +80,11 @@ public final class UuidSyntaxException extends UuidParserException {
         return index;
     }
 
-    private static String message(Reason reason, int index, CharSequence text, int from, int to) {
+    private static String message(Reason reason, int index, int length) {
         return switch (reason) {
             case SEPARATOR -> "expected '-' at index " + index;
             case DIGIT -> "expected a hexadecimal digit at index " + index;
-            case LENGTH -> "expected 36 characters, found " + UuidParser.codePoints(text, from, to);
+            case LENGTH -> "expected 36 characters, found " + length;
         };
     }
 }

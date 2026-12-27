@@ -16,6 +16,8 @@
 package io.ltr8.uuid;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,9 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * A parser built with the caller's value function and refusal: with {@code UUID::new} and
- * {@link UuidRefusal#throwing()} it is the default parser exactly, each function receives what the library's exception
- * carries, over text and octets, whole and ranged, what a function returns is the parse's result, {@code tryParse}
+ * A format read with the caller's value function and given the caller's read refusal: with {@code UUID::new} and
+ * {@link ReadRefusal#throwing()} it reads as the format does, each function receives what the library's exception
+ * carries, over text and octets, whole and ranged, what a refusal answers is what the read throws, {@code tryReadValue}
  * calls the value function and never the refusal, and the forms that state a verdict call neither.
  */
 class CallerFunctionsTest {
@@ -55,49 +57,38 @@ class CallerFunctionsTest {
     private static final String NIL = "00000000-0000-0000-0000-000000000000";
     private static final String MAX = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
-    /** Never called: a parse that calls it fails the test. */
+    /** Never called: a read that calls it fails the test. */
     private static final UuidValue<UUID> NOT_CALLED_VALUE = (most, least) -> {
         throw new AssertionError("value function called");
     };
-    private static final UuidRefusal<UUID> NOT_CALLED_REFUSAL = new UuidRefusal<>() {
+    private static final ReadRefusal NOT_CALLED_REFUSAL = new ReadRefusal() {
         @Override
-        public UUID syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             throw new AssertionError("syntax refusal called");
         }
 
         @Override
-        public UUID constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint) {
             throw new AssertionError("constraint refusal called");
         }
     };
 
-    /** What a parse came to, compared whole: the value, or the exception's type, codes, message and UUID. */
+    /** What a read came to, compared whole: the value, or the exception's type, codes and message. */
     private record Outcome(Object value, Class<?> type, Object code, int index, String message) {
     }
 
-    /** Every parser of {@link ConfigurableParserTest}, and the one {@link Uuids}' forms stand for. */
-    static Stream<Arguments> parsers() {
-        return ConfigurableParserTest.verdicts().map(arguments -> arguments(arguments.get()[0], arguments.get()[1]));
+    /** Every format of {@link ConfigurableFormatTest}. */
+    static Stream<Arguments> formats() {
+        return ConfigurableFormatTest.verdicts().map(arguments -> arguments(arguments.get()[0], arguments.get()[1]));
     }
 
-    /** A builder of {@code parser}'s options, to bind other functions to them. */
-    static UuidParser.Builder<UUID> options(UuidParser<?> parser) {
-        UuidParser.Builder<UUID> options = Uuids.parser();
-        if (!parser.variants().isEmpty()) {
-            options.variants(parser.variants());
-        }
-        if (!parser.versions().isEmpty()) {
-            options.versions(parser.versions());
-        }
-        return options;
+    private static UuidFormat v7Only(ReadRefusal refusal) {
+        return UuidFormat.builder().versions(7).readRefusal(refusal).build();
     }
 
-    private static UuidParser<UUID> v7Only(UuidValue<UUID> value, UuidRefusal<UUID> refusal) {
-        return Uuids.parser().versions(7).reading(value, refusal).build();
-    }
-
-    private static <T> UuidParser<T> any(UuidValue<T> value, UuidRefusal<T> refusal) {
-        return Uuids.parser().reading(value, refusal).build();
+    private static UuidFormat any(ReadRefusal refusal) {
+        return UuidFormat.builder().readRefusal(refusal).build();
     }
 
     /**
@@ -108,7 +99,7 @@ class CallerFunctionsTest {
 
     private static List<String> texts() {
         List<String> texts = new ArrayList<>();
-        ConfigurableParserTest.texts().forEach(texts::add);
+        ConfigurableFormatTest.texts().forEach(texts::add);
         Random random = new Random(1268);
         String alphabet = "0123456789abcdefABCDEFg-_ {}١１𝟏";
         for (int i = 0; i < 400; i++) {
@@ -134,53 +125,52 @@ class CallerFunctionsTest {
         return List.copyOf(texts);
     }
 
+
     @ParameterizedTest(name = "{0}")
-    @MethodSource("parsers")
-    void withTheConstructorAndTheThrowingRefusalItIsTheDefaultParser(String written, UuidParser<UUID> parser) {
-        UuidParser<UUID> bound = options(parser).reading(UUID::new, UuidRefusal.throwing()).build();
+    @MethodSource("formats")
+    void withTheConstructorAndTheThrowingRefusalItReadsAsTheFormat(String written, UuidFormat format) {
+        UuidFormat bound = ConfigurableFormatTest.options(format).readRefusal(ReadRefusal.throwing()).build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
             int to = text.length() + 1;
             byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
             int octetsTo = octets.length - 1;
-            assertEquals(outcome(() -> parser.parse(text)), outcome(() -> bound.parse(text)), text);
-            assertEquals(outcome(() -> parser.parse(buffer, 1, to)), outcome(() -> bound.parse(buffer, 1, to)), text);
-            assertEquals(outcome(() -> parser.parse(octets, 1, octetsTo)), outcome(() -> bound.parse(octets, 1,
-                    octetsTo)), text);
-            if (parser == UuidParser.ANY) {
-                assertEquals(outcome(() -> Uuids.parse(text)), outcome(() -> bound.parse(text)), text);
-            }
+            assertEquals(outcome(() -> format.readUuid(text)), outcome(() -> bound.readValue(text, UUID::new)), text);
+            assertEquals(outcome(() -> format.readUuid(buffer, 1, to)), outcome(() -> bound.readValue(buffer, 1, to,
+                    UUID::new)), text);
+            assertEquals(outcome(() -> format.readUuid(octets, 1, octetsTo)), outcome(() -> bound.readValue(octets, 1,
+                    octetsTo, UUID::new)), text);
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("parsers")
-    void eachFunctionReceivesWhatTheExceptionCarries(String written, UuidParser<UUID> parser) {
+    @MethodSource("formats")
+    void eachFunctionReceivesWhatTheExceptionCarries(String written, UuidFormat format) {
         Recording recording = new Recording();
-        UuidParser<Object> bound = options(parser).reading(recording, recording).build();
+        UuidFormat bound = ConfigurableFormatTest.options(format).readRefusal(recording).build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
             int to = text.length() + 1;
             recording.clear();
-            Object answered = bound.parse(text);
-            assertEquals(List.of(expected(() -> parser.parse(text), () -> Uuids.parse(text), 0, text.length())),
-                    recording.calls, text);
+            Object answered = Answered.read(() -> bound.readValue(text, recording));
+            assertEquals(List.of(expected(() -> format.readUuid(text), () -> UuidFormat.STANDARD.readUuid(text), 0,
+                    text.length())), recording.calls, text);
             assertSame(recording.marker(), answered, text);
             assertTrue(recording.texts.stream().allMatch(seen -> seen == text), "the caller's own sequence");
 
             recording.clear();
-            answered = bound.parse(buffer, 1, to);
-            assertEquals(List.of(expected(() -> parser.parse(buffer, 1, to), () -> Uuids.parse(buffer, 1, to), 1, to)),
-                    recording.calls, text);
+            answered = Answered.read(() -> bound.readValue(buffer, 1, to, recording));
+            assertEquals(List.of(expected(() -> format.readUuid(buffer, 1, to), () -> UuidFormat.STANDARD.readUuid(buffer,
+                    1, to), 1, to)), recording.calls, text);
             assertSame(recording.marker(), answered, text);
             assertTrue(recording.texts.stream().allMatch(seen -> seen == buffer), "the caller's own sequence");
 
             byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
             int octetsTo = octets.length - 1;
             recording.clear();
-            answered = bound.parse(octets, 1, octetsTo);
-            assertEquals(List.of(expected(() -> parser.parse(octets, 1, octetsTo), () -> Uuids.parse(octets, 1, octetsTo),
-                    1, octetsTo)), recording.calls, text);
+            answered = Answered.read(() -> bound.readValue(octets, 1, octetsTo, recording));
+            assertEquals(List.of(expected(() -> format.readUuid(octets, 1, octetsTo), () -> UuidFormat.STANDARD
+                    .readUuid(octets, 1, octetsTo), 1, octetsTo)), recording.calls, text);
             assertSame(recording.marker(), answered, text);
             String asCharacters = new String(octets, StandardCharsets.ISO_8859_1);
             assertTrue(recording.texts.stream().allMatch(seen -> seen.length() == octets.length
@@ -189,279 +179,257 @@ class CallerFunctionsTest {
     }
 
     /**
-     * The call {@link Recording} is to receive where the default parser answers as {@code parse} does, and
-     * {@code any}, of no option, reads the UUID a constraint refuses.
+     * The call {@link Recording} is to receive where the format answers as {@code read} does, and {@code standard}, of
+     * no option, reads the UUID a constraint refuses.
      */
-    private static String expected(Supplier<UUID> parse, Supplier<UUID> any, int from, int to) {
+    private static String expected(Supplier<UUID> read, Supplier<UUID> standard, int from, int to) {
         try {
-            UUID parsed = parse.get();
+            UUID parsed = read.get();
             return "value " + parsed.getMostSignificantBits() + " " + parsed.getLeastSignificantBits();
         } catch (UuidSyntaxException e) {
             return "syntax " + from + " " + to + " " + e.reason() + " " + e.index();
         } catch (UuidConstraintException e) {
-            UUID refused = any.get();
+            UUID refused = standard.get();
             return "constraint " + from + " " + to + " " + e.constraint() + " " + refused.getMostSignificantBits()
                     + " " + refused.getLeastSignificantBits();
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("parsers")
-    void tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal(String written,
-            UuidParser<UUID> parser) {
+    @MethodSource("formats")
+    void tryReadValueMakesItsValueWithTheFunctionAndNeverCallsTheRefusal(String written, UuidFormat format) {
         List<String> values = new ArrayList<>();
-        UuidParser<String> bound = options(parser).reading((most, least) -> {
+        UuidValue<String> making = (most, least) -> {
             values.add(new UUID(most, least).toString());
             return "made";
-        }, UuidRefusal.<String>of((text, from, to, reason, index) -> {
-            throw new AssertionError("syntax refusal called");
-        }, (text, from, to, constraint, most, least) -> {
-            throw new AssertionError("constraint refusal called");
-        })).build();
+        };
+        UuidFormat bound = ConfigurableFormatTest.options(format).readRefusal(NOT_CALLED_REFUSAL).build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
             byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
-            Optional<UUID> admitted = parser.tryParse(text);
+            Optional<UUID> admitted = format.tryReadUuid(text);
             Optional<String> made = admitted.map(uuid -> "made");
             List<String> made3 = admitted.map(uuid -> List.of(uuid.toString(), uuid.toString(), uuid.toString()))
                     .orElse(List.of());
             values.clear();
-            assertEquals(made, bound.tryParse(text), text);
-            assertEquals(made, bound.tryParse(buffer, 1, text.length() + 1), text);
-            assertEquals(made, bound.tryParse(octets, 1, octets.length - 1), text);
+            assertEquals(made, bound.tryReadValue(text, making), text);
+            assertEquals(made, bound.tryReadValue(buffer, 1, text.length() + 1, making), text);
+            assertEquals(made, bound.tryReadValue(octets, 1, octets.length - 1, making), text);
             assertEquals(made3, values, text);
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("parsers")
-    void theFormsThatStateAVerdictConsultNoCallersFunction(String written, UuidParser<UUID> parser) {
-        UuidParser<UUID> bound = options(parser).reading(NOT_CALLED_VALUE, NOT_CALLED_REFUSAL).build();
+    @MethodSource("formats")
+    void theFormsThatStateAVerdictConsultNoCallersFunction(String written, UuidFormat format) {
+        UuidFormat bound = ConfigurableFormatTest.options(format).readRefusal(NOT_CALLED_REFUSAL).build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
             byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
-            boolean admitted = parser.isValid(text);
+            boolean admitted = format.isValid(text);
             assertEquals(admitted, bound.isValid(text), text);
             assertEquals(admitted, bound.isValid(buffer, 1, text.length() + 1), text);
             assertEquals(admitted, bound.isValid(octets, 1, octets.length - 1), text);
-            if (Uuids.isValid(text)) {
-                assertEquals(parser.violation(Uuids.parse(text)), bound.violation(Uuids.parse(text)), text);
+            assertEquals(admitted, bound.tryReadString(text).isPresent(), text);
+            assertEquals(admitted, bound.isWritable(text), text);
+            if (UuidFormat.STANDARD.isValid(text)) {
+                UUID uuid = UuidFormat.STANDARD.readUuid(text);
+                assertEquals(format.isWritable(uuid), bound.isWritable(uuid), text);
+                assertEquals(ConfigurableFormatTest.refusedFor(format, uuid), ConfigurableFormatTest.refusedFor(bound,
+                        uuid), text);
             } else {
-                assertEquals(Optional.empty(), bound.tryParse(text), text);
+                assertEquals(Optional.empty(), bound.tryReadValue(text, NOT_CALLED_VALUE), text);
             }
         }
     }
 
     @Test
-    void aValueFunctionReturningNullIsNullToParseAndEmptyToTryParse() {
-        UuidParser<UUID> nothing = any((most, least) -> null, NOT_CALLED_REFUSAL);
-        assertNull(nothing.parse(V4));
-        assertNull(nothing.parse("{" + V4 + "}", 1, 37));
-        assertNull(nothing.parse(("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII), 1, 37));
-        assertEquals(Optional.empty(), nothing.tryParse(V4));
-        assertEquals(Optional.empty(), nothing.tryParse("{" + V4 + "}", 1, 37));
-        assertEquals(Optional.empty(), nothing.tryParse(("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII), 1, 37));
-        assertTrue(nothing.isValid(V4));
+    void aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal() {
+        UuidFormat format = any(NOT_CALLED_REFUSAL);
+        UuidValue<UUID> nothing = (most, least) -> null;
+        byte[] octets = ("{" + V4 + "}").getBytes(StandardCharsets.US_ASCII);
+        for (Supplier<Object> read : List.<Supplier<Object>>of(() -> format.readValue(V4, nothing),
+                () -> format.readValue("{" + V4 + "}", 1, 37, nothing), () -> format.readValue(octets, 1, 37, nothing),
+                () -> format.tryReadValue(V4, nothing), () -> format.tryReadValue("{" + V4 + "}", 1, 37, nothing),
+                () -> format.tryReadValue(octets, 1, 37, nothing))) {
+            assertEquals("value returned null", assertThrows(NullPointerException.class, read::get).getMessage());
+        }
+        assertTrue(format.isValid(V4));
+        assertEquals(Optional.empty(), format.tryReadValue("x", nothing), "a refused text calls no value function");
     }
 
+    /** What a refusal answers is what the read throws, the same instance, whatever the read was given to answer. */
     @Test
-    void aConstraintRefusalMayAcceptTheValue() {
-        UuidRefusal<UUID> accepting = new UuidRefusal<>() {
-            @Override
-            public UUID syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw new AssertionError(reason);
-            }
-
-            @Override
-            public UUID constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
-                return new UUID(most, least);
-            }
-        };
-        UuidParser<UUID> v7Only = v7Only(UUID::new, accepting);
-        assertEquals(Uuids.parse(V4), v7Only.parse(V4));
-        assertEquals(Uuids.parse(NCS), v7Only.parse(NCS));
-    }
-
-    @Test
-    void aRefusalsReturnIsTheResultAndIsNotJudged() {
-        UuidRefusal<UUID> replacing = new Sentinel<>(Uuids.NIL);
-        assertSame(Uuids.NIL, v7Only(UUID::new, replacing).parse(V4));
-        assertSame(Uuids.NIL, v7Only(UUID::new, replacing).parse("not a uuid"));
-        assertSame(Uuids.NIL, any(UUID::new, replacing).parse("not a uuid"));
-        UuidParser<UUID> nothing = v7Only(UUID::new, new Sentinel<>(null));
-        assertNull(nothing.parse(V4));
-        assertNull(nothing.parse("{" + V7 + "}"));
-        assertEquals(Optional.of(Constraint.VERSIONS), nothing.violation(Uuids.NIL), "what was returned was refused");
+    void aRefusalsAnswerIsWhatTheReadThrows() {
+        RuntimeException held = new IllegalStateException("held");
+        ReadRefusal answering = new Held(held);
+        for (UuidFormat format : List.of(v7Only(answering), any(answering))) {
+            assertSame(held, assertThrows(IllegalStateException.class, () -> format.readUuid("not a uuid")));
+            assertSame(held, assertThrows(IllegalStateException.class, () -> format.readString("not a uuid")));
+            assertSame(held, assertThrows(IllegalStateException.class, () -> format.readValue("not a uuid",
+                    NOT_CALLED_VALUE)));
+        }
+        assertSame(held, assertThrows(IllegalStateException.class, () -> v7Only(answering).readUuid(V4)));
+        assertSame(held, assertThrows(IllegalStateException.class, () -> v7Only(answering).readUuid(NCS)));
+        assertEquals(UuidFormat.STANDARD.readUuid(V7), v7Only(answering).readUuid(V7));
     }
 
     @Test
     void aValueFunctionMayReturnAnInstanceItHolds() {
         UuidValue<UUID> interned = (most, least) -> most == 0 && least == 0 ? Uuids.NIL
                 : most == -1 && least == -1 ? Uuids.MAX : new UUID(most, least);
-        UuidParser<UUID> parser = any(interned, UuidRefusal.throwing());
-        assertSame(Uuids.NIL, parser.parse(NIL));
-        assertSame(Uuids.MAX, parser.parse(MAX.toUpperCase()));
-        assertSame(Uuids.MAX, parser.parse("<" + MAX + ">", 1, 37));
-        assertSame(Uuids.MAX, parser.tryParse(MAX).orElseThrow());
-        assertEquals(Uuids.parse(V4), parser.parse(V4));
-        UuidParser<String> named = any((most, least) -> most == 0 && least == 0 ? "nil" : "other",
-                new Sentinel<>("refused"));
-        assertSame("nil", named.parse(NIL));
-        assertSame("refused", named.parse("nil"));
+        UuidFormat format = UuidFormat.STANDARD;
+        assertSame(Uuids.NIL, format.readValue(NIL, interned));
+        assertSame(Uuids.MAX, format.readValue(MAX.toUpperCase(), interned));
+        assertSame(Uuids.MAX, format.readValue("<" + MAX + ">", 1, 37, interned));
+        assertSame(Uuids.MAX, format.tryReadValue(MAX, interned).orElseThrow());
+        assertEquals(UuidFormat.STANDARD.readUuid(V4), format.readValue(V4, interned));
+        UuidValue<String> named = (most, least) -> most == 0 && least == 0 ? "nil" : "other";
+        assertSame("nil", format.readValue(NIL, named));
+        assertSame("refused", Answered.read(() -> any(Answered.of((text, from, to, reason, index) -> "refused",
+                (text, from, to, constraint, most, least) -> "refused")).readValue("nil", named)));
     }
 
     @Test
     void theValueFunctionIsNotCalledWhereAConstraintRefuses() {
-        UuidParser<UUID> sentinel = v7Only(NOT_CALLED_VALUE, new Sentinel<>(Uuids.MAX));
-        UuidParser<UUID> throwing = v7Only(NOT_CALLED_VALUE, UuidRefusal.throwing());
+        RuntimeException held = new IllegalStateException("held");
+        UuidFormat answering = v7Only(new Held(held));
+        UuidFormat throwing = v7Only(ReadRefusal.throwing());
         for (String text : List.of(V4, V1, NCS)) {
-            assertSame(Uuids.MAX, sentinel.parse(text), text);
-            assertEquals(Optional.empty(), sentinel.tryParse(text), text);
-            assertThrows(UuidConstraintException.class, () -> throwing.parse(text), text);
+            assertSame(held, assertThrows(IllegalStateException.class, () -> answering.readValue(text,
+                    NOT_CALLED_VALUE)), text);
+            assertEquals(Optional.empty(), answering.tryReadValue(text, NOT_CALLED_VALUE), text);
+            assertThrows(UuidConstraintException.class, () -> throwing.readValue(text, NOT_CALLED_VALUE), text);
             byte[] octets = ("{" + text + "}").getBytes(StandardCharsets.US_ASCII);
-            assertSame(Uuids.MAX, sentinel.parse(octets, 1, 37), text);
-            assertEquals(Optional.empty(), sentinel.tryParse(octets, 1, 37), text);
-            assertThrows(UuidConstraintException.class, () -> throwing.parse(octets, 1, 37), text);
+            assertSame(held, assertThrows(IllegalStateException.class, () -> answering.readValue(octets, 1, 37,
+                    NOT_CALLED_VALUE)), text);
+            assertEquals(Optional.empty(), answering.tryReadValue(octets, 1, 37, NOT_CALLED_VALUE), text);
+            assertThrows(UuidConstraintException.class, () -> throwing.readValue(octets, 1, 37, NOT_CALLED_VALUE),
+                    text);
         }
     }
 
     @Test
-    void aParserIsImmutableByConstruction() {
-        assertTrue(Modifier.isFinal(UuidParser.class.getModifiers()));
-        for (Field field : UuidParser.class.getDeclaredFields()) {
+    void aFormatIsImmutableByConstruction() {
+        assertTrue(Modifier.isFinal(UuidFormat.class.getModifiers()));
+        for (Field field : UuidFormat.class.getDeclaredFields()) {
             assertTrue(Modifier.isFinal(field.getModifiers()), field::toString);
             assertTrue(Modifier.isPrivate(field.getModifiers()) || Modifier.isStatic(field.getModifiers()),
                     field::toString);
         }
     }
 
+    /** A builder changed after it built a format changes that format not at all. */
     @Test
-    void readingLeavesTheBuilderItIsCalledOnAsItWas() {
-        UuidParser.Builder<UUID> options = Uuids.parser().versions(7);
-        UuidParser.Builder<String> reading = options.reading((most, least) -> "read", new Sentinel<>("refused"));
-        options.versions(4);
-        UuidParser<UUID> uuids = options.build();
-        assertEquals(Uuids.parse(V4), uuids.parse(V4));
-        assertThrows(UuidConstraintException.class, () -> uuids.parse(V7));
-
-        UuidParser<String> strings = reading.build();
-        assertEquals(List.of(7), strings.versions(), "the options given before it are kept");
-        assertEquals("read", strings.parse(V7));
-        assertEquals("refused", strings.parse(V4));
-
-        reading.variants(UuidVariant.IETF);
-        assertEquals(List.of(), options.build().variants(), "an option given the new builder is its own");
-        assertEquals(List.of(UuidVariant.IETF), reading.build().variants());
-        assertEquals(List.of(), strings.variants(), "a parser built is not changed by its builder");
+    void aFormatBuiltIsNotChangedByItsBuilder() {
+        UuidFormat.Builder options = UuidFormat.builder().versions(7);
+        UuidFormat v7 = options.build();
+        options.versions(4).variants(UuidVariant.IETF).readRefusal(NOT_CALLED_REFUSAL);
+        assertEquals(Optional.of(List.of(7L)), v7.versions());
+        assertEquals(Optional.empty(), v7.variants());
+        assertThrows(UuidConstraintException.class, () -> v7.readUuid(V4));
+        assertEquals(Optional.of(List.of(4L)), options.build().versions());
     }
 
     @Test
-    void readingTakesNoNullFunction() {
-        UuidParser.Builder<UUID> options = Uuids.parser();
-        UuidRefusal<UUID> throwing = UuidRefusal.throwing();
-        assertEquals("value", assertThrows(NullPointerException.class,
-                () -> options.reading(null, throwing)).getMessage());
-        assertEquals("refusal", assertThrows(NullPointerException.class,
-                () -> options.reading(UUID::new, null)).getMessage());
-        assertEquals("value", assertThrows(NullPointerException.class,
-                () -> options.reading(null, null)).getMessage());
-    }
-
-    @Test
-    void aNullTextIsRefusedWhateverTheParser() {
-        for (UuidParser<?> parser : List.of(UuidParser.ANY, v7Only(UUID::new, new Sentinel<>(Uuids.NIL)))) {
-            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.parse(null)).getMessage());
+    void aNullTextOrFunctionIsRefusedWhateverTheFormat() {
+        for (UuidFormat format : List.of(UuidFormat.STANDARD, v7Only(new Held(new IllegalStateException())))) {
+            assertEquals("text", assertThrows(NullPointerException.class, () -> format.readUuid(null)).getMessage());
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> parser.parse((CharSequence) null, 0, 0)).getMessage());
+                    () -> format.readUuid((CharSequence) null, 0, 0)).getMessage());
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> parser.parse((byte[]) null, 0, 0)).getMessage());
-            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.tryParse(null)).getMessage());
+                    () -> format.readUuid((byte[]) null, 0, 0)).getMessage());
+            assertEquals("text", assertThrows(NullPointerException.class, () -> format.tryReadUuid(null))
+                    .getMessage());
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> parser.tryParse((byte[]) null, 0, 0)).getMessage());
-            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.isValid(null)).getMessage());
-            assertThrows(IndexOutOfBoundsException.class, () -> parser.parse(V7, 3, 2));
-            assertThrows(IndexOutOfBoundsException.class, () -> parser.parse(V7, -1, 36));
+                    () -> format.tryReadUuid((byte[]) null, 0, 0)).getMessage());
+            assertEquals("text", assertThrows(NullPointerException.class, () -> format.isValid(null)).getMessage());
+            assertEquals("value", assertThrows(NullPointerException.class, () -> format.readValue(V7, null))
+                    .getMessage());
+            assertEquals("value", assertThrows(NullPointerException.class, () -> format.tryReadValue(V7, null))
+                    .getMessage());
+            assertThrows(IndexOutOfBoundsException.class, () -> format.readUuid(V7, 3, 2));
+            assertThrows(IndexOutOfBoundsException.class, () -> format.readUuid(V7, -1, 36));
         }
+        assertEquals("refusal", assertThrows(NullPointerException.class, () -> UuidFormat.builder().readRefusal(null))
+                .getMessage());
     }
 
+    /** A refusal that answers an exception it holds answers it however long the text, and the read throws only it. */
     @Test
-    void ofRoutesEachKindToItsOwnFunction() {
-        UuidRefusal<String> routed = UuidRefusal.of((text, from, to, reason, index) -> "syntax " + reason + " " + index,
-                (text, from, to, constraint, most, least) -> "constraint " + constraint + " " + new UUID(most, least));
-        UuidValue<String> value = (most, least) -> "value";
-        assertEquals("syntax " + Reason.DIGIT + " 0", any(value, routed).parse("not a uuid"));
-        assertEquals("syntax " + Reason.LENGTH + " 36", any(value, routed).parse(V4 + "0"));
-        assertEquals("constraint " + Constraint.VERSIONS + " " + V4,
-                Uuids.parser().versions(7).reading(value, routed).build().parse(V4));
-        assertEquals("constraint " + Constraint.VARIANTS + " " + NIL,
-                Uuids.parser().variants(UuidVariant.IETF).reading(value, routed).build().parse(NIL));
-    }
-
-    /** A refusal made by {@code of} answers every refusal as it says, never throwing, however long the text. */
-    @Test
-    void aRefusalMadeByOfNeverThrows() {
-        UuidRefusal<UUID> nil = UuidRefusal.of((text, from, to, reason, index) -> Uuids.NIL,
-                (text, from, to, constraint, most, least) -> Uuids.NIL);
+    void aRefusalOfTheCallersOwnAnswersALongTextAsAnyOther() {
+        RuntimeException held = new IllegalStateException("held");
         String longText = V4 + "0".repeat(1 << 24);
-        assertSame(Uuids.NIL, any(UUID::new, nil).parse(longText));
+        assertSame(held, assertThrows(IllegalStateException.class, () -> any(new Held(held)).readUuid(longText)));
         byte[] octets = longText.getBytes(StandardCharsets.US_ASCII);
-        assertSame(Uuids.NIL, any(UUID::new, nil).parse(octets, 0, octets.length));
-        assertSame(Uuids.NIL, v7Only(UUID::new, nil).parse(V4));
-        assertSame(Uuids.NIL, v7Only(UUID::new, nil).parse(NCS));
+        assertSame(held, assertThrows(IllegalStateException.class, () -> any(new Held(held)).readUuid(octets, 0,
+                octets.length)));
     }
 
     @Test
-    void theThrowingRefusalIsOneInstanceForEveryValue() {
-        UuidRefusal<UUID> uuids = UuidRefusal.throwing();
-        UuidRefusal<String> strings = UuidRefusal.throwing();
-        assertSame(uuids, strings);
-        UuidParser<String> parser = any((most, least) -> "a", strings);
-        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> parser.parse("1-2-3-4-5"));
+    void theThrowingRefusalsAreOneInstanceEach() {
+        assertSame(ReadRefusal.throwing(), ReadRefusal.throwing());
+        assertSame(WriteRefusal.throwing(), WriteRefusal.throwing());
+        UuidFormat format = any(ReadRefusal.throwing());
+        UuidSyntaxException e = assertThrows(UuidSyntaxException.class, () -> format.readValue("1-2-3-4-5",
+                (most, least) -> "a"));
         assertEquals(Reason.DIGIT + " 1", e.reason() + " " + e.index());
     }
 
     /**
-     * The README's validating parser: it answers {@code Boolean.TRUE} where {@code isValid} answers true and
-     * {@code Boolean.FALSE} where it answers false, and its refusal keeps why in a holder the caller owns.
+     * The README's check that says why: a refusal that keeps the reason and index in a holder the caller owns, and
+     * answers an exception it holds, so that a refused read allocates nothing.
      */
     @Test
-    void aBooleanParserValidatesAndItsRefusalKeepsTheReasonAndIndex() {
+    void aRefusalThatKeepsWhyValidatesAsIsValidDoes() {
         final class Why {
             Enum<?> code;
             int index = -1;
         }
         Why why = new Why();
-        UuidParser<Boolean> valid = Uuids.parser().versions(7).reading((most, least) -> Boolean.TRUE,
-                UuidRefusal.of((text, from, to, reason, index) -> {
-                    why.code = reason;
-                    why.index = index;
-                    return Boolean.FALSE;
-                }, (text, from, to, constraint, most, least) -> {
-                    why.code = constraint;
-                    why.index = -1;
-                    return Boolean.FALSE;
-                })).build();
-        assertSame(Boolean.TRUE, valid.parse(V7));
-        assertSame(Boolean.TRUE, valid.parse("<" + V7 + ">", 1, 37));
-        assertSame(Boolean.TRUE, valid.parse(("<" + V7 + ">").getBytes(StandardCharsets.US_ASCII), 1, 37));
+        RuntimeException refused = new IllegalStateException("refused");
+        UuidFormat v7 = v7Only(new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
+                    int index) {
+                why.code = reason;
+                why.index = index;
+                return refused;
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                    Constraint constraint) {
+                why.code = constraint;
+                why.index = -1;
+                return refused;
+            }
+        });
+        UuidValue<Boolean> valid = (most, least) -> Boolean.TRUE;
+        assertSame(Boolean.TRUE, v7.readValue(V7, valid));
+        assertSame(Boolean.TRUE, v7.readValue("<" + V7 + ">", 1, 37, valid));
         assertNull(why.code, "no refusal was called");
-
-        assertSame(Boolean.FALSE, valid.parse("<" + V7.replace('c', 'g') + ">", 1, 37));
+        assertThrows(IllegalStateException.class, () -> v7.readValue("<" + V7.replace('c', 'g') + ">", 1, 37, valid));
         assertEquals(Reason.DIGIT + " 16", why.code + " " + why.index);
-        assertSame(Boolean.FALSE, valid.parse(V7 + "0"));
+        assertThrows(IllegalStateException.class, () -> v7.readValue(V7 + "0", valid));
         assertEquals(Reason.LENGTH + " 36", why.code + " " + why.index);
-        assertSame(Boolean.FALSE, valid.parse(V4));
+        assertThrows(IllegalStateException.class, () -> v7.readValue(V4, valid));
         assertSame(Constraint.VERSIONS, why.code);
-
-        UuidParser<UUID> v7Only = Uuids.parser().versions(7).build();
+        UuidFormat v7Only = UuidFormat.builder().versions(7).build();
         for (String text : TEXTS) {
-            assertEquals(v7Only.isValid(text), valid.parse(text), text);
+            boolean read;
+            try {
+                read = v7.readValue(text, valid);
+            } catch (IllegalStateException e) {
+                read = false;
+            }
+            assertEquals(v7Only.isValid(text), read, text);
         }
     }
 
-    private static Outcome outcome(Supplier<Object> parse) {
+    private static Outcome outcome(Supplier<Object> read) {
         try {
-            return new Outcome(parse.get(), null, null, 0, null);
+            return new Outcome(read.get(), null, null, 0, null);
         } catch (UuidSyntaxException e) {
             return new Outcome(null, e.getClass(), e.reason(), e.index(), e.getMessage());
         } catch (UuidConstraintException e) {
@@ -469,22 +437,23 @@ class CallerFunctionsTest {
         }
     }
 
-    /** A refusal that answers every refusal with the one value it holds. */
-    private record Sentinel<T>(T answer) implements UuidRefusal<T> {
+    /** A refusal that answers every refusal with the one exception it holds. */
+    private record Held(RuntimeException answer) implements ReadRefusal {
 
         @Override
-        public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             return answer;
         }
 
         @Override
-        public T constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint) {
             return answer;
         }
     }
 
-    /** Both functions, recording each call's arguments and answering with a marker of which was called. */
-    private static final class Recording implements UuidValue<Object>, UuidRefusal<Object> {
+    /** The value function and the refusal, recording each call's arguments and answering a marker of which was called. */
+    private static final class Recording implements UuidValue<Object>, ReadRefusal {
 
         static final Object VALUE = new Object();
         static final Object SYNTAX = new Object();
@@ -511,17 +480,21 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             texts.add(text);
             calls.add("syntax " + from + " " + to + " " + reason + " " + index);
-            return marker = SYNTAX;
+            return new Answered(marker = SYNTAX);
         }
 
         @Override
-        public Object constraint(CharSequence text, int from, int to, Constraint constraint, long most, long least) {
+        public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
+                Constraint constraint) {
+            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            long most = refused.getMostSignificantBits();
+            long least = refused.getLeastSignificantBits();
             texts.add(text);
             calls.add("constraint " + from + " " + to + " " + constraint + " " + most + " " + least);
-            return marker = CONSTRAINT;
+            return new Answered(marker = CONSTRAINT);
         }
     }
 }

@@ -51,20 +51,20 @@ class ConversionTest {
     @ParameterizedTest
     @MethodSource("samples")
     void bytesRoundTrip(String text) {
-        UUID uuid = Uuids.parse(text);
+        UUID uuid = UuidFormat.STANDARD.readUuid(text);
         assertEquals(uuid, Uuids.ofBytes(Uuids.toBytes(uuid)));
     }
 
     @ParameterizedTest
     @MethodSource("samples")
     void theOctetsAreTheDigitsOfTheTextInOrder(String text) {
-        assertEquals(text.replace("-", ""), HexFormat.of().formatHex(Uuids.toBytes(Uuids.parse(text))));
+        assertEquals(text.replace("-", ""), HexFormat.of().formatHex(Uuids.toBytes(UuidFormat.STANDARD.readUuid(text))));
     }
 
     @ParameterizedTest
     @MethodSource("samples")
     void theOctetsReadBackAreTheTextTheyCameFrom(String text) {
-        assertEquals(Uuids.parse(text), Uuids.ofBytes(HexFormat.of().parseHex(text.replace("-", ""))));
+        assertEquals(UuidFormat.STANDARD.readUuid(text), Uuids.ofBytes(HexFormat.of().parseHex(text.replace("-", ""))));
     }
 
     @Test
@@ -87,13 +87,13 @@ class ConversionTest {
 
     @Test
     void toBytesHandsOutANewArrayEachCall() {
-        UUID uuid = Uuids.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+        UUID uuid = UuidFormat.STANDARD.readUuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
         assertNotSame(Uuids.toBytes(uuid), Uuids.toBytes(uuid));
     }
 
     @Test
     void changingTheArrayHandedOutChangesNothing() {
-        UUID uuid = Uuids.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+        UUID uuid = UuidFormat.STANDARD.readUuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
         Arrays.fill(Uuids.toBytes(uuid), (byte) 0);
         assertArrayEquals(HexFormat.of().parseHex("f81d4fae7dec11d0a76500a0c91e6bf6"), Uuids.toBytes(uuid));
     }
@@ -108,7 +108,7 @@ class ConversionTest {
     @ParameterizedTest
     @MethodSource("samples")
     void theOctetsAtAnOffsetAreTheWholeArraysAndTheRestIsUntouched(String text) {
-        UUID uuid = Uuids.parse(text);
+        UUID uuid = UuidFormat.STANDARD.readUuid(text);
         byte[] buffer = new byte[21];
         Arrays.fill(buffer, (byte) 0x5A);
         assertEquals(19, Uuids.toBytes(uuid, buffer, 3));
@@ -120,7 +120,7 @@ class ConversionTest {
 
     @Test
     void anArrayTooShortFromTheOffsetIsRefusedAndNothingIsWritten() {
-        UUID uuid = Uuids.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+        UUID uuid = UuidFormat.STANDARD.readUuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
         byte[] buffer = new byte[20];
         assertThrows(IndexOutOfBoundsException.class, () -> Uuids.toBytes(uuid, buffer, 5));
         assertThrows(IndexOutOfBoundsException.class, () -> Uuids.toBytes(uuid, buffer, -1));

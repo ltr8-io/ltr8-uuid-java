@@ -15,7 +15,6 @@
  */
 package io.ltr8.uuid;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Objects;
@@ -28,22 +27,15 @@ import java.util.UUID;
  * Functions over {@link java.util.UUID}, which is the value: it is immutable, equal by its 128 bits, and holds any
  * 128 bits, so this library defines no type of its own. What {@code UUID} answers correctly is left to it:
  * {@link UUID#toString()} writes the text in lower case, and {@link UUID#getMostSignificantBits()},
- * {@link UUID#getLeastSignificantBits()} and {@link UUID#UUID(long, long)} are the two 64-bit halves. What it lacks
- * or answers otherwise is here: text read strictly ({@link #parse}, {@link #tryParse}, {@link #isValid}, and
- * {@link #parser()} for a parser that admits only some variants or versions, or that builds what the caller decides),
- * the text written into the caller's buffer ({@link #writeText}), the variant as a family
- * ({@link #variant}), the version where the variant gives it one ({@link #version}), the time of every time-based
- * version ({@link #unixMillis}, {@link #timestampField}, {@link #timestampInstant}), the 16 octets
+ * {@link UUID#getLeastSignificantBits()} and {@link UUID#UUID(long, long)} are the two 64-bit halves. Its text is
+ * read and written by a {@link UuidFormat}. What it lacks or answers otherwise beside the text is here: the variant as
+ * a family ({@link #variant}), the version where the variant gives it one ({@link #version}), the time of every
+ * time-based version ({@link #unixMillis}, {@link #timestampField}, {@link #timestampInstant}), the 16 octets
  * ({@link #toBytes}, {@link #ofBytes}) and their order ({@link #OCTET_ORDER}). {@link UUID#version()} is the raw
  * four bits of the version field whatever the variant.
  *
  * <p>Nothing here makes a UUID of any version: there is no clock, no randomness and no hashing. Every function
  * refuses a null argument with a {@link NullPointerException} naming it.
- *
- * <p>Text is any {@link CharSequence}, read in place by index: a parse copies none of it, a {@code String} included,
- * unless it throws a refusal, and every form also takes a range {@code [from, to)} of a larger buffer. Text held as
- * ASCII or UTF-8 octets is read in place from a range of a {@code byte[]}. The sequence or array must not change
- * during a call, and nothing retains it after the call returns.
  */
 public final class Uuids {
 
@@ -73,166 +65,9 @@ public final class Uuids {
     private static final long INTERVALS_PER_MILLI = 10_000L;
     private static final long NANOS_PER_INTERVAL = 100L;
 
-    private static final int TEXT_LENGTH = 36;
     private static final int OCTETS = 16;
-    private static final byte[] DIGITS = "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
 
     private Uuids() {
-    }
-
-    /**
-     * Reads a UUID from its text: exactly 36 characters, groups of 8, 4, 4, 4 and 12 hexadecimal digits separated by
-     * single hyphens. A digit is {@code 0} to {@code 9}, {@code a} to {@code f} or {@code A} to {@code F}, and the
-     * cases may be mixed. Nothing else is accepted: no braces, no {@code urn:uuid:} prefix, no form without hyphens,
-     * no space before or after, no group shorter or longer than its place, and no digit of another script.
-     * {@link UUID#fromString} accepts some of those, {@code 1-2-3-4-5} among them.
-     *
-     * @param text the text to read; not null
-     * @return the UUID the text names
-     * @throws UuidSyntaxException if the text is not in that form, naming the first character that is out of place,
-     *         or the length where every character up to the 36th is as the form requires
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static UUID parse(CharSequence text) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Reads a UUID from the text {@code text} holds over {@code [from, to)}, as {@link #parse(CharSequence)} reads a
-     * whole text. A refusal's {@link UuidSyntaxException#index()} is into {@code text}, not into the range.
-     *
-     * @param text the sequence holding the text; not null
-     * @param from the index of the text's first character
-     * @param to the index after the text's last character
-     * @return the UUID the text names
-     * @throws UuidSyntaxException if the text is not in that form
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static UUID parse(CharSequence text, int from, int to) {
-        return UuidParser.ANY.parse(text, from, to);
-    }
-
-    /** The UUID {@code text} names, or empty where {@link #parse(CharSequence)} would refuse it. */
-    public static Optional<UUID> tryParse(CharSequence text) {
-        return tryParse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * The UUID {@code text} names over {@code [from, to)}, or empty where {@link #parse(CharSequence, int, int)} would
-     * refuse it.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static Optional<UUID> tryParse(CharSequence text, int from, int to) {
-        return UuidParser.ANY.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(CharSequence)} would return a UUID. */
-    public static boolean isValid(CharSequence text) {
-        return isValid(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Whether {@link #parse(CharSequence, int, int)} would return a UUID.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return UuidParser.ANY.isValid(text, from, to);
-    }
-
-    /**
-     * Reads a UUID from the octets of {@code text} over {@code [from, to)}, as ASCII or UTF-8:
-     * {@link UuidParser#parse(byte[], int, int)} of {@link UuidParser#ANY}.
-     *
-     * @throws UuidSyntaxException if the text is not a UUID's 36-character form
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static UUID parse(byte[] text, int from, int to) {
-        return UuidParser.ANY.parse(text, from, to);
-    }
-
-    /** The UUID the octets over {@code [from, to)} name, or empty where {@link #parse(byte[], int, int)} refuses. */
-    public static Optional<UUID> tryParse(byte[] text, int from, int to) {
-        return UuidParser.ANY.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(byte[], int, int)} would return a UUID. */
-    public static boolean isValid(byte[] text, int from, int to) {
-        return UuidParser.ANY.isValid(text, from, to);
-    }
-
-    /**
-     * Writes the text of the UUID whose halves are {@code most} and {@code least}, as {@link UUID#UUID(long, long)}
-     * takes them, into {@code destination} from {@code offset}: 36 ASCII octets, RFC 9562's form in lower case, the
-     * same as {@link UUID#toString()}.
-     *
-     * @return the index after the last octet written, {@code offset + 36}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 36 octets from {@code offset}, before
-     *         anything is written
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public static int writeText(long most, long least, byte[] destination, int offset) {
-        Objects.checkFromIndexSize(offset, TEXT_LENGTH, Objects.requireNonNull(destination, "destination").length);
-        int at = writeDigits(most >>> 32, 8, destination, offset);
-        destination[at] = '-';
-        at = writeDigits(most >>> 16, 4, destination, at + 1);
-        destination[at] = '-';
-        at = writeDigits(most, 4, destination, at + 1);
-        destination[at] = '-';
-        at = writeDigits(least >>> 48, 4, destination, at + 1);
-        destination[at] = '-';
-        return writeDigits(least, 12, destination, at + 1);
-    }
-
-    /**
-     * Appends the text of the UUID whose halves are {@code most} and {@code least} to {@code destination}, as
-     * {@link #writeText(long, long, byte[], int)} writes it. The builder grows as it does for any append.
-     *
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public static void writeText(long most, long least, StringBuilder destination) {
-        int at = Objects.requireNonNull(destination, "destination").length();
-        // Set in place rather than appended one at a time: each append checks the capacity again.
-        destination.setLength(at + TEXT_LENGTH);
-        at = setDigits(most >>> 32, 8, destination, at);
-        destination.setCharAt(at, '-');
-        at = setDigits(most >>> 16, 4, destination, at + 1);
-        destination.setCharAt(at, '-');
-        at = setDigits(most, 4, destination, at + 1);
-        destination.setCharAt(at, '-');
-        at = setDigits(least >>> 48, 4, destination, at + 1);
-        destination.setCharAt(at, '-');
-        setDigits(least, 12, destination, at + 1);
-    }
-
-    /** The last {@code count} digits of {@code value}, the most significant first; the index after them. */
-    private static int writeDigits(long value, int count, byte[] destination, int at) {
-        for (int i = at + count - 1; i >= at; i--) {
-            destination[i] = DIGITS[(int) value & 0xF];
-            value >>>= 4;
-        }
-        return at + count;
-    }
-
-    private static int setDigits(long value, int count, StringBuilder destination, int at) {
-        for (int i = at + count - 1; i >= at; i--) {
-            destination.setCharAt(i, (char) DIGITS[(int) value & 0xF]);
-            value >>>= 4;
-        }
-        return at + count;
-    }
-
-    /**
-     * Makes a {@link UuidParser} that admits only the variants and versions given, and may make another value or
-     * answer a refusal otherwise ({@link UuidParser.Builder#reading}). Each option is unset until given, and a parser
-     * with none set admits every UUID, as {@link UuidParser#ANY} does. Unless it is told otherwise, its parser makes a
-     * value with {@link UUID#UUID(long, long)} and refuses with {@link UuidRefusal#throwing()}.
-     */
-    public static UuidParser.Builder<UUID> parser() {
-        return new UuidParser.Builder<>(UUID::new, UuidRefusal.throwing());
     }
 
     /**
