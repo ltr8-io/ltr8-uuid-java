@@ -120,6 +120,10 @@ class HubRunnerTest {
         }).isEmpty(), "an end one short");
         assertFalse(octets(expected, d -> {
             System.arraycopy(text, 0, d, HubWrites.AT, 36);
+            return HubWrites.AT + 37;
+        }).isEmpty(), "an end one long, inside the destination");
+        assertFalse(octets(expected, d -> {
+            System.arraycopy(text, 0, d, HubWrites.AT, 36);
             d[HubWrites.AT + 36] = '0';
             return HubWrites.AT + 36;
         }).isEmpty(), "an octet written past the end answered");
@@ -283,22 +287,28 @@ class HubRunnerTest {
     /** The questions of each shape, by number: a list cut short would let the runner leave one out unseen. */
     @Test
     void eachShapeRequiresItsQuestions() {
-        assertEquals(1, HubWrites.required(new Case("t.4", "uuid", IETF, null, null, null,
-                new Refusal(null, null, null, true), null, null)).size());
-        assertEquals(1 + 10 + 7, HubWrites.required(value(null, "0123456789ab4def8123456789abcdef", TEXT, null))
+        // The two builds, the four options answered, the 7 raising reads of a text twice and its 8 quiet reads, the
+        // 4 raising reads of octets twice and their 4 quiet reads.
+        int built = 2 + 4;
+        int text = 7 * 2 + 8;
+        int octets = 4 * 2 + 4;
+        assertEquals(List.of("options: build", "options: build, the other overloads"), HubWrites.required(new Case(
+                "t.4", "uuid", IETF, null, null, null, new Refusal(null, null, null, true), null, null)));
+        assertEquals(built + 10 + 7, HubWrites.required(value(null, "0123456789ab4def8123456789abcdef", TEXT, null))
                 .size());
-        assertEquals(1 + 10, HubWrites.required(value(IETF, "0123456789ab4def8123456789abcdef", TEXT, null)).size());
-        assertEquals(1 + 13 + 9 + 3 + 8 + 10 + 7, HubWrites.required(accepted(null, TEXT)).size());
-        assertEquals(1 + 13 + 9 + 3 + 8 + 10, HubWrites.required(accepted(IETF, TEXT)).size());
+        assertEquals(built + 10, HubWrites.required(value(IETF, "0123456789ab4def8123456789abcdef", TEXT, null))
+                .size());
+        assertEquals(built + text + octets + 3 + 8 + 10 + 7, HubWrites.required(accepted(null, TEXT)).size());
+        assertEquals(built + text + octets + 3 + 8 + 10, HubWrites.required(accepted(IETF, TEXT)).size());
         Map<String, Object> ncs = Map.of("variants", List.of("NCS_COMPATIBLE"));
-        assertEquals(1 + 13 + 9 + 3 + 1 + 10, HubWrites.required(refused(ncs, TEXT,
+        assertEquals(built + text + octets + 3 + 1 + 10, HubWrites.required(refused(ncs, TEXT,
                 new Refusal(null, null, "variants", false))).size());
-        assertEquals(1 + 13 + 9 + 3, HubWrites.required(refused(null, "0", new Refusal("LENGTH", 1, null, false)))
-                .size());
-        assertEquals(1 + 13 + 3, HubWrites.required(refused(null, "\uD800", new Refusal("DIGIT", 0, null, false)))
-                .size(), "no read of UTF-8 of a lone surrogate");
-        assertEquals(1 + 9, HubWrites.required(new Case("t.5", "uuid", null, null, new byte[] {(byte) 0xff}, null,
-                new Refusal("DIGIT", 0, null, false), null, null)).size());
+        assertEquals(built + text + octets + 3, HubWrites.required(refused(null, "0",
+                new Refusal("LENGTH", 1, null, false))).size());
+        assertEquals(built + text + 3, HubWrites.required(refused(null, "\uD800",
+                new Refusal("DIGIT", 0, null, false))).size(), "no read of UTF-8 of a lone surrogate");
+        assertEquals(built + octets, HubWrites.required(new Case("t.5", "uuid", null, null,
+                new byte[] {(byte) 0xff}, null, new Refusal("DIGIT", 0, null, false), null, null)).size());
     }
 
     /**
@@ -339,9 +349,14 @@ class HubRunnerTest {
 
     // The reads.
 
-    private static List<String> read(Case c, java.util.function.Supplier<UUID> call) {
+    private static List<String> read(Case c, java.util.function.Supplier<?> call) {
+        return read(c, null, call);
+    }
+
+    /** The differences of one raising read, of a text answered as given where {@code given} is not null. */
+    private static List<String> read(Case c, String given, java.util.function.Supplier<?> call) {
         Judgement j = judgement();
-        new HubVectorsTest.Read("r", c.input(), 0, false, call).judge("s", c, j);
+        new HubVectorsTest.Read("r", c.input(), 0, false, given, call).judge("s", c, j);
         assertEquals(List.of("s: r"), List.copyOf(j.asked));
         return j.differences;
     }
@@ -379,6 +394,31 @@ class HubRunnerTest {
         assertFalse(read(accepted, () -> f.readUuid(g)).isEmpty(), "a refusal of a text accepted");
     }
 
+    /**
+     * A read that answers a text is held to the text as given, which keeps the case of its digits: through the
+     * library's refusal, a caller's, and quietly. Each wrong answer is named for the read.
+     */
+    @Test
+    void aReadOfTheTextIsHeldToTheTextAsGiven() {
+        String upper = TEXT.toUpperCase();
+        Case accepted = accepted(null, upper);
+        Case digit = refused(null, "0", new Refusal("LENGTH", 1, null, false));
+        UuidFormat f = UuidFormat.STANDARD;
+        assertEquals(List.of(), read(accepted, upper, () -> f.readString(upper)));
+        assertNamed(read(accepted, upper, () -> TEXT), "s: r read");
+        assertNamed(read(accepted, upper, () -> UUID_OF_TEXT), "s: r read");
+        assertNamed(read(digit, "0", () -> "0"), "s: r accepted");
+        assertEquals(List.of(), recorded(accepted, upper, r -> UuidFormat.builder().readRefusal(r).build()
+                .readString(upper)));
+        assertNamed(recorded(accepted, upper, r -> TEXT), "s: r read");
+        assertNamed(recorded(digit, "0", r -> "0"), "s: r accepted");
+        assertEquals(List.of(), present(accepted, upper, f.tryReadString(upper)));
+        assertNamed(present(accepted, upper, java.util.Optional.of(TEXT)), "s: p read");
+        assertNamed(present(accepted, upper, java.util.Optional.empty()), "s: p refused");
+        assertEquals(List.of(), present(digit, "0", java.util.Optional.empty()));
+        assertNamed(present(digit, "0", java.util.Optional.of("0")), "s: p accepted");
+    }
+
     /** A read of octets is held to the octet index of the case's code-point index. */
     @Test
     void aReadOfOctetsIsHeldToTheOctetIndex() {
@@ -386,26 +426,44 @@ class HubRunnerTest {
         Case digit = refused(null, text, new Refusal("DIGIT", 0, null, false));
         byte[] octets = text.getBytes(StandardCharsets.UTF_8);
         Judgement j = judgement();
-        new HubVectorsTest.Read("r", text, 0, true, () -> UuidFormat.STANDARD.readUuid(octets, 0, octets.length))
+        new HubVectorsTest.Read("r", text, 0, true, null, () -> UuidFormat.STANDARD.readUuid(octets, 0, octets.length))
                 .judge("s", digit, j);
         assertEquals(List.of(), j.differences);
         String later = "0\u00e9" + TEXT.substring(2);
         Case second = refused(null, later, new Refusal("DIGIT", 1, null, false));
         byte[] laterOctets = later.getBytes(StandardCharsets.UTF_8);
         j = judgement();
-        new HubVectorsTest.Read("r", later, 0, true,
+        new HubVectorsTest.Read("r", later, 0, true, null,
                 () -> UuidFormat.STANDARD.readUuid(laterOctets, 0, laterOctets.length)).judge("s", second, j);
         assertEquals(List.of(), j.differences);
         j = judgement();
-        new HubVectorsTest.Read("r", later, 0, true, () -> UuidFormat.STANDARD.readUuid(octets, 0, octets.length))
+        new HubVectorsTest.Read("r", later, 0, true, null,
+                () -> UuidFormat.STANDARD.readUuid(octets, 0, octets.length))
                 .judge("s", second, j);
         assertFalse(j.differences.isEmpty(), "another octet index");
+        // No refusal of this library follows a character beyond ASCII, so one is planted: code point 1 is octet 2.
+        Case after = refused(null, text, new Refusal("DIGIT", 1, null, false));
+        j = judgement();
+        new HubVectorsTest.Read("r", text, 0, true, null, () -> {
+            throw new UuidSyntaxException(Reason.DIGIT, 2, 1);
+        }).judge("s", after, j);
+        assertEquals(List.of(), j.differences);
+        j = judgement();
+        new HubVectorsTest.Read("r", text, 0, true, null, () -> {
+            throw new UuidSyntaxException(Reason.DIGIT, 1, 1);
+        }).judge("s", after, j);
+        assertFalse(j.differences.isEmpty(), "the code-point index taken for the octet index");
     }
 
-    private static List<String> recorded(Case c, java.util.function.Function<UuidFormat.ReadRefusal, UUID> read) {
+    private static List<String> recorded(Case c, java.util.function.Function<UuidFormat.ReadRefusal, ?> read) {
+        return recorded(c, null, read);
+    }
+
+    private static List<String> recorded(Case c, String given,
+                                         java.util.function.Function<UuidFormat.ReadRefusal, ?> read) {
         HubVectorsTest.Recorded recorded = new HubVectorsTest.Recorded();
         Judgement j = judgement();
-        recorded.judge("s", "r", c, c.input(), 0, false, () -> read.apply(recorded), j);
+        recorded.judge("s", "r", c, c.input(), 0, false, given, () -> read.apply(recorded), j);
         assertEquals(List.of("s: r"), List.copyOf(j.asked));
         return j.differences;
     }
@@ -460,9 +518,13 @@ class HubRunnerTest {
         assertEquals(List.of("s: v"), List.copyOf(j.asked));
     }
 
-    private static List<String> present(Case c, java.util.Optional<UUID> read) {
+    private static List<String> present(Case c, java.util.Optional<?> read) {
+        return present(c, null, read);
+    }
+
+    private static List<String> present(Case c, String given, java.util.Optional<?> read) {
         Judgement j = judgement();
-        HubVectorsTest.present("s", "p", read, c, j);
+        HubVectorsTest.present("s", "p", read, given, c, j);
         assertEquals(List.of("s: p"), List.copyOf(j.asked));
         return j.differences;
     }
@@ -513,6 +575,50 @@ class HubRunnerTest {
         List<String> signed = HubVectorsTest.order(List.of(high, low), UUID::compareTo);
         assertNamed(signed, "the order does not order 2 UUIDs as their lower-case text");
         assertNamed(signed, "the order orders " + high + " and " + low + " otherwise than their octets");
+    }
+
+    /** Each wrong answer of a build is a difference: built, refused, and what validate reported. */
+    @Test
+    void aBuildSeesEveryWrongAnswer() {
+        UuidFormat f = UuidFormat.STANDARD;
+        assertNull(HubVectorsTest.building("b", true, null, "refused", List.of("VARIANTS EMPTY")));
+        assertNull(HubVectorsTest.building("b", false, f, null, List.of()));
+        assertNamed(List.of(HubVectorsTest.building("b", true, f, null, List.of())), "b: the format was built");
+        assertNamed(List.of(HubVectorsTest.building("b", true, null, "refused", List.of())),
+                "b: the build refused, and validate reported nothing");
+        assertNamed(List.of(HubVectorsTest.building("b", false, null, "refused", List.of())),
+                "b: building the format was refused");
+        assertNamed(List.of(HubVectorsTest.building("b", false, f, null, List.of("VARIANTS EMPTY"))),
+                "b: validate reported");
+    }
+
+    /** The options a format answers are held to the case's, as given to the builder, and empty where none is. */
+    @Test
+    void theOptionsAFormatAnswersAreHeldToTheCases() {
+        Map<String, Object> options = Map.of("variants", List.of("IETF", "IETF"), "versions",
+                List.of(BigInteger.valueOf(7), BigInteger.valueOf(4)));
+        Case c = accepted(options, TEXT);
+        UuidFormat given = UuidFormat.builder().variants(UuidVariant.IETF, UuidVariant.IETF).versions(7, 4).build();
+        assertEquals(List.of(), accessors(c, given));
+        List<String> none = accessors(c, UuidFormat.STANDARD);
+        assertNamed(none, "o: variants()");
+        assertNamed(none, "o: versions()");
+        assertEquals(1, accessors(c, UuidFormat.builder().variants(UuidVariant.IETF).versions(7, 4).build()).size(),
+                "a variant named twice, kept once");
+        assertEquals(1, accessors(c, UuidFormat.builder().variants(UuidVariant.IETF, UuidVariant.IETF).versions(4, 7)
+                .build()).size(), "the versions in another order");
+        List<String> some = accessors(accepted(null, TEXT), given);
+        assertNamed(some, "o: variants()");
+        assertNamed(some, "o: versions()");
+        Judgement j = judgement();
+        HubVectorsTest.accessors(j, "o: ", c, given);
+        assertEquals(List.of("o: variants()", "o: versions()"), List.copyOf(j.asked));
+    }
+
+    private static List<String> accessors(Case c, UuidFormat format) {
+        Judgement j = judgement();
+        HubVectorsTest.accessors(j, "o: ", c, format);
+        return j.differences;
     }
 
     /** The build of a case's format is compared with the case's verdict on its options. */

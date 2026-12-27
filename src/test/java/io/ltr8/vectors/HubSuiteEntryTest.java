@@ -105,6 +105,58 @@ class HubSuiteEntryTest {
                 "a case a declaration marks is skipped, and its file passes");
     }
 
+    /** A format whose rule of a length is no option, so that a case can hold a count. */
+    private static final Map<String, HubSuite.Format> LENGTHS = Map.of("uuid", new HubSuite.Format(Set.of(),
+            Map.of("LENGTH", true), Set.of("max_length")).writer(Set.of(), Set.of()));
+
+    private static final String ANSWERS = """
+            # A planted suite
+
+            The cases are written to version 3 of the case format.
+
+            <!-- common: begin -->
+            <!-- common: end -->
+
+            ## The capabilities
+
+            | Capability | Cases | What |
+            |---|---|---|
+            | `write_reasons` | 1 | its write's refusal carries no reason |
+            | `count` | 2 | its length refusal carries no count |
+            """;
+
+    /**
+     * A declaration of a capability of an answer, {@code write_reasons} or {@code count}, skips no case it marks: a
+     * value refused, which marks both, and a text refused for a length, which marks {@code count}, are each judged.
+     */
+    @Test
+    void aCapabilityOfAnAnswerDeclaredSkipsNoCase(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("README.md"), ANSWERS, StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("fam.json"), "{\"family\": \"fam\", \"about\": \"A test.\", \"cases\": [\n"
+                + "{\"id\": \"fam.1\", \"format\": \"uuid\", \"value\": {\"octets\": \"00\"}, \"refused\":"
+                + " {\"constraint\": \"max_length\", \"count\": 40}},\n"
+                + "{\"id\": \"fam.2\", \"format\": \"uuid\", \"input\": \"0\", \"refused\":"
+                + " {\"constraint\": \"max_length\", \"count\": 1}}\n]}\n", StandardCharsets.US_ASCII);
+        for (Set<String> declared : List.of(Set.of("write_reasons"), Set.of("count"), Set.of("write_reasons", "count"))) {
+            List<String> judged = new ArrayList<>();
+            List<String> failures = new ArrayList<>();
+            for (DynamicTest test : HubSuite.tests(dir, "planted", LENGTHS, c -> List.of(), declared,
+                    new HubSuite.Counts(2, Map.of()), c -> {
+                        judged.add(c.id());
+                        return List.of();
+                    })) {
+                try {
+                    test.getExecutable().execute();
+                    failures.add(null);
+                } catch (Throwable e) {
+                    failures.add(test.getDisplayName() + ": " + e.getMessage());
+                }
+            }
+            assertEquals(PASSING, failures, declared::toString);
+            assertEquals(List.of("fam.1", "fam.2"), judged, declared + " skips no case");
+        }
+    }
+
     /** A case's difference, a fault of a case and a skip no declaration covers each fail the run. */
     @Test
     void theEntryPointFailsACaseAndAFault(@TempDir Path dir) throws IOException {

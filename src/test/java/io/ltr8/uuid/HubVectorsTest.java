@@ -41,6 +41,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -48,15 +49,16 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The hub's conformance suite, at the commit {@code SUITE_PIN} names, at version 3 of the case format. Every case is
- * judged through each entry point of {@link UuidFormat} made with its options: text whole and over a range, as a
- * {@code String} and as a {@code CharBuffer}, its UTF-8 octets over a range of a {@code byte[]}, the caller's
- * functions, and every function of {@link Uuids} over the value read. Every write of that format, of a {@code UUID}, of
- * its halves, into a {@code StringBuilder} and into a {@code byte[]}, and the check of each, through the library's
- * refusal and a caller's, writes an accepted case's value read, a {@code value}, and the value a text refused for an
- * option reads again with none, and gives the case's one answer: the text, or the refusal of the case's constraint
- * with nothing appended or written ({@link HubWrites}). The plain writes, {@code UUID.toString} and
- * {@link UuidFormat#STANDARD}'s, are asked of a case of no options alone. Each text is written through the write of a
- * text, which appends it as given or refuses as its read does.
+ * judged through each entry point of {@link UuidFormat} made with its options, through each overload of its builder,
+ * and with the options it answers: text whole and over a range, as a {@code String} and as a {@code CharBuffer}, its
+ * UTF-8 octets over a range of a {@code byte[]}, each raising read through the library's refusal and a caller's, a
+ * text read held to the text as given, and every function of {@link Uuids} over the value read. Every write of that
+ * format, of a {@code UUID}, of its halves, into a {@code StringBuilder} and into a {@code byte[]}, and the check of
+ * each, through the library's refusal and a caller's, writes an accepted case's value read, a {@code value}, and the
+ * value a text refused for an option reads again with none, and gives the case's one answer: the text, or the refusal
+ * of the case's constraint with nothing appended or written ({@link HubWrites}). The plain writes,
+ * {@code UUID.toString} and {@link UuidFormat#STANDARD}'s, are asked of a case of no options alone. Each text is
+ * written through the write of a text, which appends it as given or refuses as its read does.
  */
 class HubVectorsTest {
 
@@ -163,12 +165,30 @@ class HubVectorsTest {
     }
 
     private static UuidFormat.Builder builder(Case c) {
+        return builder(c, false);
+    }
+
+    /**
+     * A builder given the case's options: the variants as a collection and the versions as an array, or, where
+     * {@code other}, each through its other overload.
+     */
+    private static UuidFormat.Builder builder(Case c, boolean other) {
         UuidFormat.Builder builder = UuidFormat.builder();
         if (c.option("variants") instanceof List<?> names) {
-            builder.variants(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList());
+            List<UuidVariant> variants = names.stream().map(n -> UuidVariant.valueOf((String) n)).toList();
+            if (other) {
+                builder.variants(variants.toArray(UuidVariant[]::new));
+            } else {
+                builder.variants(variants);
+            }
         }
         if (c.option("versions") instanceof List<?> numbers) {
-            builder.versions(numbers.stream().mapToLong(HubSuite::longValue).toArray());
+            long[] versions = numbers.stream().mapToLong(HubSuite::longValue).toArray();
+            if (other) {
+                builder.versions(Arrays.stream(versions).boxed().toList());
+            } else {
+                builder.versions(versions);
+            }
         }
         return builder;
     }
@@ -217,9 +237,26 @@ class HubVectorsTest {
         }
     }
 
-    /** The format of the case's options, or null where it is refused, which is compared with the case's verdict. */
+    /**
+     * The format of the case's options, or null where it is refused: built through each overload of the builder, each
+     * build compared with the case's verdict, and the options each format answers with the case's.
+     */
     private static UuidFormat built(Case c, Judgement j) {
-        UuidFormat.Builder builder = builder(c);
+        boolean refuses = c.refused() != null && c.refused().options();
+        UuidFormat format = build(j, "options: build", builder(c), refuses);
+        UuidFormat other = build(j, "options: build, the other overloads", builder(c, true), refuses);
+        if (refuses || format == null) {
+            return null;
+        }
+        accessors(j, "options: ", c, format);
+        if (other != null) {
+            accessors(j, "options: the other overloads, ", c, other);
+        }
+        return format;
+    }
+
+    /** The format {@code builder} builds, or null where it refuses; its build and its validate compared, as name. */
+    private static UuidFormat build(Judgement j, String name, UuidFormat.Builder builder, boolean refuses) {
         List<String> violations = new ArrayList<>();
         builder.validate((option, violation, other, value) -> violations.add(option + " " + violation));
         UuidFormat format = null;
@@ -229,17 +266,33 @@ class HubVectorsTest {
         } catch (IllegalArgumentException e) {
             refusal = e.getMessage();
         }
-        boolean refuses = c.refused() != null && c.refused().options();
-        String difference;
+        j.compared(name, building(name, refuses, format, refusal, violations));
+        return format;
+    }
+
+    /**
+     * The difference of a build from the case's verdict on its options, else null: a format built, or refused with
+     * {@code refusal}, and what validate reported, which is nothing exactly where the build succeeds.
+     */
+    static String building(String name, boolean refuses, UuidFormat format, String refusal, List<String> violations) {
         if (refuses) {
-            difference = format != null ? "the format was built, and the case refuses its options"
-                    : violations.isEmpty() ? "the format's build refused, and validate reported nothing" : null;
-        } else {
-            difference = format == null ? "building the format was refused: " + refusal : violations.isEmpty() ? null
-                    : "the format's validate reported " + violations + " for options a format was built with";
+            return format != null ? name + ": the format was built, and the case refuses its options"
+                    : violations.isEmpty() ? name + ": the build refused, and validate reported nothing" : null;
         }
-        j.compared("options: build", difference);
-        return refuses ? null : format;
+        return format == null ? name + ": building the format was refused: " + refusal : violations.isEmpty() ? null
+                : name + ": validate reported " + violations + " for options a format was built with";
+    }
+
+    /** The options a format answers, each held to the case's as given to the builder, or empty where it gives none. */
+    static void accessors(Judgement j, String name, Case c, UuidFormat format) {
+        Optional<List<UuidVariant>> variants = c.option("variants") instanceof List<?> names
+                ? Optional.of(names.stream().map(n -> UuidVariant.valueOf((String) n)).toList()) : Optional.empty();
+        Optional<List<Long>> versions = c.option("versions") instanceof List<?> numbers
+                ? Optional.of(numbers.stream().map(n -> HubSuite.longValue(n)).toList()) : Optional.empty();
+        j.compared(name + "variants()", variants.equals(format.variants()) ? null
+                : HubSuite.differs(name + "variants()", variants, format.variants()));
+        j.compared(name + "versions()", versions.equals(format.versions()) ? null
+                : HubSuite.differs(name + "versions()", versions, format.versions()));
     }
 
     /**
@@ -327,7 +380,17 @@ class HubVectorsTest {
         }
     }
 
-    /** The text through every read of the format, whole and over a range, and of the caller's read refusal. */
+    /**
+     * A raising read of a format, over a range that starts at {@code offset}: it answers a UUID, or, where
+     * {@code string}, the text read, which is held to the text as given.
+     */
+    record Raising(String name, int offset, boolean string, Function<UuidFormat, Object> call) {
+    }
+
+    /**
+     * The text through every read of the format, whole and over a range: each raising read through the library's
+     * refusal and a caller's, and each quiet read.
+     */
     private static void textReads(Case c, Judgement j, UuidFormat format, UuidFormat answering, Recorded recorded) {
         String text = c.input();
         String buffer = BEFORE + text + AFTER;
@@ -335,35 +398,29 @@ class HubVectorsTest {
         int to = from + text.length();
         boolean accepts = c.accepted() != null;
         String stage = "read";
-        List<Read> reads = new ArrayList<>();
-        reads.add(new Read("readUuid(String)", text, 0, false, () -> format.readUuid(text)));
-        reads.add(new Read("readUuid(CharBuffer)", text, 0, false, () -> format.readUuid(CharBuffer.wrap(text))));
-        reads.add(new Read("readUuid(String, from, to)", text, from, false, () -> format.readUuid(buffer, from, to)));
-        // The text answered is read by the JDK, so that a refused text answered as it was is seen accepted.
-        reads.add(new Read("readString(String)", text, 0, false, () -> {
-            String read = format.readString(text);
-            return read == text ? UUID.fromString(read) : Uuids.NIL;
-        }));
-        reads.add(new Read("readValue(StringBuilder, from, to)", text, from, false,
-                () -> format.readValue(new StringBuilder(buffer), from, to, UUID::new)));
-        for (Read read : reads) {
-            read.judge(stage, c, j);
-        }
+        raise(stage, List.of(new Raising("readUuid(String)", 0, false, f -> f.readUuid(text)),
+                new Raising("readUuid(CharBuffer)", 0, false, f -> f.readUuid(CharBuffer.wrap(text))),
+                new Raising("readUuid(String, from, to)", from, false, f -> f.readUuid(buffer, from, to)),
+                new Raising("readValue(String)", 0, false, f -> f.readValue(text, UUID::new)),
+                new Raising("readValue(StringBuilder, from, to)", from, false,
+                        f -> f.readValue(new StringBuilder(buffer), from, to, UUID::new)),
+                new Raising("readString(String)", 0, true, f -> f.readString(text)),
+                new Raising("readString(String, from, to)", from, true, f -> f.readString(buffer, from, to))),
+                text, text, false, format, answering, recorded, c, j);
         same(stage, "isValid(String)", format.isValid(text), accepts, j);
         same(stage, "isValid(String, from, to)", format.isValid(buffer, from, to), accepts, j);
-        present(stage, "tryReadUuid(String)", format.tryReadUuid(text), c, j);
-        present(stage, "tryReadUuid(String, from, to)", format.tryReadUuid(buffer, from, to), c, j);
-        present(stage, "tryReadValue(String)", format.tryReadValue(text, UUID::new), c, j);
-        Optional<String> string = format.tryReadString(buffer, from, to);
-        j.compared(stage + ": tryReadString(String, from, to)", string.map(read -> !read.equals(text)).orElse(accepts)
-                ? stage + ": tryReadString(String, from, to) answered " + string : null);
-        recorded.judge(stage, "readRefusal readValue(String)", c, text, 0, false,
-                () -> answering.readValue(text, UUID::new), j);
-        recorded.judge(stage, "readRefusal readUuid(String, from, to)", c, text, from, false,
-                () -> answering.readUuid(buffer, from, to), j);
+        present(stage, "tryReadUuid(String)", format.tryReadUuid(text), null, c, j);
+        present(stage, "tryReadUuid(String, from, to)", format.tryReadUuid(buffer, from, to), null, c, j);
+        present(stage, "tryReadValue(String)", format.tryReadValue(text, UUID::new), null, c, j);
+        present(stage, "tryReadValue(String, from, to)", format.tryReadValue(buffer, from, to, UUID::new), null, c, j);
+        present(stage, "tryReadString(String)", format.tryReadString(text), text, c, j);
+        present(stage, "tryReadString(String, from, to)", format.tryReadString(buffer, from, to), text, c, j);
     }
 
-    /** The octets through a format, whole and over a range of a larger array. */
+    /**
+     * The octets through every read of the format of octets, whole and over a range of a larger array. {@code text}
+     * is the text they encode, null where the case states octets; a text read is held to the octets as given.
+     */
     private static void octetReads(String stage, byte[] octets, String text, UuidFormat format, UuidFormat answering,
                                    Recorded recorded, Case c, Judgement j) {
         byte[] buffer = new byte[octets.length + 5];
@@ -376,22 +433,45 @@ class HubVectorsTest {
         int from = 2;
         int to = from + octets.length;
         boolean accepts = c.accepted() != null;
-        new Read("readUuid(byte[], 0, length)", text, 0, true, () -> format.readUuid(octets, 0, octets.length))
-                .judge(stage, c, j);
-        new Read("readUuid(byte[], from, to)", text, from, true, () -> format.readUuid(buffer, from, to))
-                .judge(stage, c, j);
-        new Read("readValue(byte[], from, to)", text, from, true,
-                () -> format.readValue(buffer, from, to, UUID::new)).judge(stage, c, j);
-        new Read("readString(byte[], from, to)", text, from, true,
-                () -> UUID.fromString(format.readString(buffer, from, to))).judge(stage, c, j);
+        // An accepted text is ASCII, so the octets as given are this text wherever a read is accepted.
+        String given = text != null ? text : new String(octets, StandardCharsets.ISO_8859_1);
+        raise(stage, List.of(
+                new Raising("readUuid(byte[], 0, length)", 0, false, f -> f.readUuid(octets, 0, octets.length)),
+                new Raising("readUuid(byte[], from, to)", from, false, f -> f.readUuid(buffer, from, to)),
+                new Raising("readValue(byte[], from, to)", from, false, f -> f.readValue(buffer, from, to, UUID::new)),
+                new Raising("readString(byte[], from, to)", from, true, f -> f.readString(buffer, from, to))),
+                text, given, true, format, answering, recorded, c, j);
         same(stage, "isValid(byte[], from, to)", format.isValid(buffer, from, to), accepts, j);
-        present(stage, "tryReadUuid(byte[], from, to)", format.tryReadUuid(buffer, from, to), c, j);
-        present(stage, "tryReadValue(byte[], from, to)", format.tryReadValue(buffer, from, to, UUID::new), c, j);
-        Optional<String> string = format.tryReadString(buffer, from, to);
-        j.compared(stage + ": tryReadString(byte[], from, to)", string.isPresent() != accepts
-                ? stage + ": tryReadString(byte[], from, to) answered " + string : null);
-        recorded.judge(stage, "readRefusal readUuid(byte[], from, to)", c, text, from, true,
-                () -> answering.readUuid(buffer, from, to), j);
+        present(stage, "tryReadUuid(byte[], from, to)", format.tryReadUuid(buffer, from, to), null, c, j);
+        present(stage, "tryReadValue(byte[], from, to)", format.tryReadValue(buffer, from, to, UUID::new), null, c, j);
+        present(stage, "tryReadString(byte[], from, to)", format.tryReadString(buffer, from, to), given, c, j);
+    }
+
+    /**
+     * Each raising read through the format of the library's refusal, under its name, and through the format of a
+     * caller's, {@code recorded}, under {@code "readRefusal " + name}. A read of the text is held to {@code given}.
+     */
+    private static void raise(String stage, List<Raising> reads, String text, String given, boolean octets,
+                              UuidFormat format, UuidFormat answering, Recorded recorded, Case c, Judgement j) {
+        for (Raising read : reads) {
+            String as = read.string() ? given : null;
+            new Read(read.name(), text, read.offset(), octets, as, () -> read.call().apply(format)).judge(stage, c, j);
+            recorded.judge(stage, "readRefusal " + read.name(), c, text, read.offset(), octets, as,
+                    () -> read.call().apply(answering), j);
+        }
+    }
+
+    /**
+     * The difference of a read that answered, else null: the case accepts, and the answer is the text as given where
+     * {@code given} is not null, and the case's UUID where it is.
+     */
+    static String readAs(String named, Case c, String given, Object answer) {
+        if (c.accepted() == null) {
+            return named + " accepted " + answer + ", expected " + expected(c);
+        }
+        Object wanted = given != null ? given : uuidOf((Map<?, ?>) c.accepted());
+        return wanted.equals(answer) ? null : HubSuite.differs(named + " read", String.valueOf(wanted),
+                String.valueOf(answer));
     }
 
     /**
@@ -420,13 +500,14 @@ class HubVectorsTest {
             return ANSWER;
         }
 
-        void judge(String stage, String name, Case c, String text, int offset, boolean octets, Supplier<UUID> read,
-                   Judgement j) {
+        /** As {@link Read#judge}, through the format of this refusal: what it was handed, else what the read answered. */
+        void judge(String stage, String name, Case c, String text, int offset, boolean octets, String given,
+                   Supplier<?> read, Judgement j) {
             String named = stage + ": " + name;
             got = null;
-            UUID uuid = null;
+            Object answer = null;
             try {
-                uuid = read.get();
+                answer = read.get();
             } catch (IllegalStateException e) {
                 if (e != ANSWER) {
                     throw e;
@@ -444,10 +525,8 @@ class HubVectorsTest {
                 }
             } else if (got instanceof String handed) {
                 difference = named + " " + handed;
-            } else if (c.accepted() == null) {
-                difference = named + " accepted " + uuid + ", expected " + expected(c);
-            } else if (!Objects.equals(uuid, uuidOf((Map<?, ?>) c.accepted()))) {
-                difference = HubSuite.differs(named + " read", expectedUuid(c), String.valueOf(uuid));
+            } else {
+                difference = readAs(named, c, given, answer);
             }
             j.compared(named, difference);
         }
@@ -455,9 +534,10 @@ class HubVectorsTest {
 
     /**
      * One raising entry point. {@code text} is the text the case reads, whose code-point index the port's is turned
-     * into, or null where the read is of octets, whose index the case states as it is.
+     * into, or null where the read is of octets, whose index the case states as it is. {@code given} is the text a
+     * read of the text answers as given, null where the read answers a UUID.
      */
-    record Read(String name, String text, int offset, boolean octets, Supplier<UUID> call) {
+    record Read(String name, String text, int offset, boolean octets, String given, Supplier<?> call) {
 
         void judge(String stage, Case c, Judgement j) {
             String named = stage + ": " + name;
@@ -465,9 +545,9 @@ class HubVectorsTest {
         }
 
         private String difference(String named, Case c) {
-            UUID uuid;
+            Object answer;
             try {
-                uuid = call.get();
+                answer = call.get();
             } catch (UuidParserException e) {
                 // No default, so this compiles only while the base permits exactly these two kinds; and every
                 // refusal of every case through every entry point is caught here as the base.
@@ -483,11 +563,7 @@ class HubVectorsTest {
             } catch (RuntimeException e) {
                 return named + " raised " + e + ", expected " + expected(c);
             }
-            if (c.accepted() == null) {
-                return named + " accepted " + uuid + ", expected " + expected(c);
-            }
-            return uuid.equals(uuidOf((Map<?, ?>) c.accepted())) ? null
-                    : HubSuite.differs(named + " read", expectedUuid(c), uuid.toString());
+            return readAs(named, c, given, answer);
         }
     }
 
@@ -552,10 +628,6 @@ class HubVectorsTest {
                 ? null : "Uuids.ofBytes did not read " + HexFormat.of().formatHex(octets) + " as " + uuid);
     }
 
-    private static String expectedUuid(Case c) {
-        return uuidOf((Map<?, ?>) c.accepted()).toString();
-    }
-
     /** The UUID of a value's {@code octets}, read here by the JDK so that the module's own conversion is judged. */
     static UUID uuidOf(Map<?, ?> value) {
         String octets = (String) value.get("octets");
@@ -594,15 +666,14 @@ class HubVectorsTest {
         return c.accepted() != null ? "the UUID " + c.written() : HubSuite.expected(c.refused());
     }
 
-    static void present(String stage, String name, Optional<UUID> read, Case c, Judgement j) {
+    /**
+     * A quiet read: empty exactly where the case refuses, and otherwise as {@link #readAs} holds a read, the text as
+     * given where {@code given} is not null, and the case's UUID where it is.
+     */
+    static void present(String stage, String name, Optional<?> read, String given, Case c, Judgement j) {
         String named = stage + ": " + name;
-        String difference = null;
-        if (read.isPresent() != (c.accepted() != null)) {
-            difference = named + (read.isPresent() ? " accepted" : " refused") + ", expected " + expected(c);
-        } else if (read.isPresent() && !read.get().equals(uuidOf((Map<?, ?>) c.accepted()))) {
-            difference = HubSuite.differs(named + " read", expectedUuid(c), read.get().toString());
-        }
-        j.compared(named, difference);
+        j.compared(named, read.isPresent() ? readAs(named, c, given, read.get())
+                : c.accepted() != null ? named + " refused, expected " + expected(c) : null);
     }
 
     static void same(String stage, String name, boolean answered, boolean expected, Judgement j) {

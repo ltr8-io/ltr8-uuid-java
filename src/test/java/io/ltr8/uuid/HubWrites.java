@@ -348,18 +348,38 @@ final class HubWrites {
     static final List<String> TEXT = List.of("write(StringBuilder, String)",
             "caller's refusal write(StringBuilder, String)", "isWritable(CharSequence)");
 
+    /** The raising reads of a text, each asked through the library's refusal and a caller's. */
+    static final List<String> RAISING_TEXT_READS = List.of("readUuid(String)", "readUuid(CharBuffer)",
+            "readUuid(String, from, to)", "readValue(String)", "readValue(StringBuilder, from, to)",
+            "readString(String)", "readString(String, from, to)");
+
     /** The reads of a text, each a comparison of the verdict and the answer. */
-    static final List<String> TEXT_READS = List.of("readUuid(String)", "readUuid(CharBuffer)",
-            "readUuid(String, from, to)", "readString(String)", "readValue(StringBuilder, from, to)", "isValid(String)",
-            "isValid(String, from, to)", "tryReadUuid(String)", "tryReadUuid(String, from, to)",
-            "tryReadValue(String)", "tryReadString(String, from, to)", "readRefusal readValue(String)",
-            "readRefusal readUuid(String, from, to)");
+    static final List<String> TEXT_READS = reads(RAISING_TEXT_READS, "isValid(String)", "isValid(String, from, to)",
+            "tryReadUuid(String)", "tryReadUuid(String, from, to)", "tryReadValue(String)",
+            "tryReadValue(String, from, to)", "tryReadString(String)", "tryReadString(String, from, to)");
+
+    /** The raising reads of octets, each asked through the library's refusal and a caller's. */
+    static final List<String> RAISING_OCTET_READS = List.of("readUuid(byte[], 0, length)",
+            "readUuid(byte[], from, to)", "readValue(byte[], from, to)", "readString(byte[], from, to)");
 
     /** The reads of octets, each a comparison of the verdict and the answer, of the octets a case states or UTF-8's. */
-    static final List<String> OCTET_READS = List.of("readUuid(byte[], 0, length)", "readUuid(byte[], from, to)",
-            "readValue(byte[], from, to)", "readString(byte[], from, to)", "isValid(byte[], from, to)",
-            "tryReadUuid(byte[], from, to)", "tryReadValue(byte[], from, to)", "tryReadString(byte[], from, to)",
-            "readRefusal readUuid(byte[], from, to)");
+    static final List<String> OCTET_READS = reads(RAISING_OCTET_READS, "isValid(byte[], from, to)",
+            "tryReadUuid(byte[], from, to)", "tryReadValue(byte[], from, to)", "tryReadString(byte[], from, to)");
+
+    /** Each raising read, then each through a caller's refusal, then the quiet reads. */
+    private static List<String> reads(List<String> raising, String... quiet) {
+        List<String> names = new ArrayList<>(raising);
+        raising.forEach(n -> names.add("readRefusal " + n));
+        names.addAll(List.of(quiet));
+        return List.copyOf(names);
+    }
+
+    /** The builds of a case's format, through each overload of the builder. */
+    static final List<String> BUILDS = List.of("build", "build, the other overloads");
+
+    /** The options each format built answers. */
+    static final List<String> ACCESSORS = List.of("variants()", "versions()", "the other overloads, variants()",
+            "the other overloads, versions()");
 
     /** The functions of {@link Uuids} over a value read, each compared with a member of {@code accepted}. */
     static final List<String> VALUES = List.of("Uuids.variant", "Uuids.version", "Uuids.timestampField",
@@ -374,10 +394,11 @@ final class HubWrites {
     static List<String> required(Case c) {
         Shape shape = shape(c);
         List<String> names = new ArrayList<>();
-        names.add("options: build");
+        BUILDS.forEach(n -> names.add("options: " + n));
         if (shape == Shape.OPTIONS) {
             return names;
         }
+        ACCESSORS.forEach(n -> names.add("options: " + n));
         if (shape == Shape.VALUE) {
             WRITES.forEach(n -> names.add("value: " + n));
             if (c.options() == null) {
