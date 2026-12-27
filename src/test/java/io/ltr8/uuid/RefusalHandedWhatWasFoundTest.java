@@ -207,22 +207,26 @@ class RefusalHandedWhatWasFoundTest {
     }
 
     /**
-     * A format given both options, through every form: a UUID that breaks both is refused for the variant, which is
-     * judged first; one that breaks the variant alone for the variant; and one that breaks the version alone for the
-     * version. Each is handed the variant and the four bits found.
+     * A format given both options, through every form. Where {@code versions} is set, {@code variants} holds
+     * {@code IETF}, so a variant it refuses has no version and no UUID breaks the variant alone: two UUIDs that break
+     * both are refused for the variant, which is judged first; one of an admitted variant with no version, and one of
+     * {@code IETF} of a version not admitted, are refused for the version. Each is handed the variant and the four bits
+     * found.
      */
     @Test
     void aFormatOfBothOptionsHandsTheFirstBrokenWithWhatWasFound() {
         Recording refusal = new Recording();
         UuidFormat format = UuidFormat.builder().variants(UuidVariant.IETF, UuidVariant.MICROSOFT_COMPATIBLE)
                 .versions(4, 7).readRefusal(refusal).writeRefusal(refusal).build();
-        // An NCS UUID whose bits read 5: neither variant nor version admitted.
+        // An NCS UUID whose bits read 5: it breaks both, and is refused for the variant.
         UUID both = UUID.fromString("919108f7-52d1-5320-7bac-f847db4148a8");
-        // A Microsoft-compatible UUID's bits read 6: the variant admitted, and no version, so versions refuses it.
+        // A Microsoft-compatible UUID whose bits read 6: the variant admitted, and no version, so it breaks the version
+        // alone.
         UUID versionless = UUID.fromString("919108f7-52d1-6320-cbac-f847db4148a8");
-        // A reserved UUID whose bits read 4, a version admitted had it one: the variant alone refused.
+        // A reserved UUID whose bits read 4, a version admitted had it one: it has no version, so it breaks both, and is
+        // refused for the variant.
         UUID variantAlone = UUID.fromString("919108f7-52d1-4320-ebac-f847db4148a8");
-        // An IETF UUID of version 1: the version alone refused.
+        // An IETF UUID of version 1: it breaks the version alone.
         UUID versionAlone = UUID.fromString("919108f7-52d1-1320-9bac-f847db4148a8");
         List<Handed> expected = List.of(new Handed(Constraint.VARIANTS, UuidVariant.NCS_COMPATIBLE, 5),
                 new Handed(Constraint.VERSIONS, UuidVariant.MICROSOFT_COMPATIBLE, 6),
