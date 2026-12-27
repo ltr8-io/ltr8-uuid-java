@@ -16,8 +16,9 @@
 package io.ltr8.uuid;
 
 /**
- * Thrown by {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()}, a {@link UuidFormat}'s refusals unless
- * it is given others, when the text is not a UUID's 36-character form, and by nothing else.
+ * Thrown by {@link UuidFormat.ReadRefusal#throwing()} and {@link UuidFormat.WriteRefusal#throwing()}, a
+ * {@link UuidFormat}'s refusals unless it is given others, when the text is not a UUID's 36-character form, and by
+ * nothing else.
  * {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every port of this
  * library; the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to
  * log</b>: its message states the reason, the index and the text's length, counted in code points, each maximal

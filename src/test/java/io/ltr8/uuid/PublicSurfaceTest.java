@@ -62,7 +62,7 @@ class PublicSurfaceTest {
         assertEquals(Set.of("Uuids", "UuidParserException", "UuidSyntaxException", "UuidSyntaxException$Reason",
                 "UuidVariant", "UuidConstraintException", "UuidConstraintException$Constraint", "UuidValue",
                 "UuidOptionRefusal", "UuidOptionRefusal$Option", "UuidOptionRefusal$Violation", "UuidFormat",
-                "UuidFormat$Builder", "ReadRefusal", "WriteRefusal"), exported);
+                "UuidFormat$Builder", "UuidFormat$ReadRefusal", "UuidFormat$WriteRefusal"), exported);
     }
 
     @Test
@@ -85,7 +85,8 @@ class PublicSurfaceTest {
                 }
             }
         }
-        for (String removed : List.of("UuidParser", "UuidRefusal", "UuidReader", "ThrowingRefusal")) {
+        for (String removed : List.of("UuidParser", "UuidRefusal", "UuidReader", "ThrowingRefusal", "ReadRefusal",
+                "WriteRefusal")) {
             assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.uuid." + removed), removed);
         }
     }

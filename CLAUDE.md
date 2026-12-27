@@ -6,21 +6,21 @@ It has one, ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.l
 refused text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers that
 question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
-The value is `java.util.UUID`; the library defines no value type. `UuidFormat`, built by `UuidFormat.builder()`,
-with `UuidFormat.STANDARD` the format of no option, reads RFC 9562's 36-character text and nothing else, from a
+The value is `java.util.UUID`; the library defines no value type. `UuidFormat`, built by `UuidFormat.builder()`, with
+`UuidFormat.STANDARD` the format of no option, reads RFC 9562's 36-character text and nothing else, from a
 `CharSequence`, whole or over a range, or from the octets of a range of a `byte[]` (`readUuid`, `readValue`,
 `readString`, a `tryRead` beside each, and `isValid`), and writes it into the caller's `StringBuilder` or `byte[]`
 (`write`). It admits only the variants and versions it is given, and refuses the rest with `UuidConstraintException`;
 its builder's `validate` reports every violation of its options to the caller's `UuidOptionRefusal`. A format is not
-generic: the caller's `UuidValue` is given at the read, to `readValue`, and its builder takes a `ReadRefusal` and a
-`WriteRefusal`, which answer the exception to throw. `Uuids` holds static functions over `UUID` for what it lacks:
-`toBytes` and `ofBytes` convert the 16 octets; `OCTET_ORDER` orders by them; `variant` names the family; `version`
-reads the version where the variant has one; and `unixMillis`, `timestampField` and `timestampInstant` read the time
-of versions 1, 6 and 7. No function of `Uuids` reads or writes the text. `UuidVariant` names the four
-variant ranges, and `UuidSyntaxException`, with its `Reason`, is thrown for text that is not of the form. The two
-exceptions are every subtype of the sealed `UuidParserException`, so a caller's switch over it needs no default. The
-scope is parse, format and inspect: no version is generated, so there is no clock, no randomness and no hashing, and adding
-any is a change of scope that starts at the hub.
+generic: the caller's `UuidValue` is given at the read, to `readValue`, and its builder takes a
+`UuidFormat.ReadRefusal` and a `UuidFormat.WriteRefusal`, interfaces nested in it, which answer the exception to
+throw. `Uuids` holds static functions over `UUID` for what it lacks: `toBytes` and `ofBytes` convert the 16 octets;
+`OCTET_ORDER` orders by them; `variant` names the family; `version` reads the version where the variant has one; and
+`unixMillis`, `timestampField` and `timestampInstant` read the time of versions 1, 6 and 7. No function of `Uuids`
+reads or writes the text. `UuidVariant` names the four variant ranges, and `UuidSyntaxException`, with its `Reason`,
+is thrown for text that is not of the form. The two exceptions are every subtype of the sealed `UuidParserException`,
+so a caller's switch over it needs no default. The scope is parse, format and inspect: no version is generated, so
+there is no clock, no randomness and no hashing, and adding any is a change of scope that starts at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.

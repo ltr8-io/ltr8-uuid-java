@@ -40,6 +40,9 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release.
     its lower-case text, made only when the refusal is to be called. The two `constraint` methods of the halves are
     one;
   - `isWritable(CharSequence)` is true exactly where a write of the text would succeed.
+- `ReadRefusal` and `WriteRefusal` are nested in the format, as `UuidFormat.ReadRefusal` and
+  `UuidFormat.WriteRefusal`, and the top-level interfaces are removed, so that a class that implements the refusals of
+  two ltr8 libraries imports both. Their methods are unchanged.
 
 ## 1.0.0 - 2026-12-17
 

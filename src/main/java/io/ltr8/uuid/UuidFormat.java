@@ -759,6 +759,95 @@ public final class UuidFormat {
     }
 
     /**
+     * What a read of a {@link UuidFormat} throws in place of a UUID it refuses: the format is built with one
+     * ({@link UuidFormat.Builder#readRefusal}), and throws what it answers, so that the caller owns the refusal's type and
+     * its wording. Each method is handed what was read, the sequence and the range, then the format that refused, so that
+     * the caller reads its options back, then why it refused; it answers the exception to throw, and no value. It is
+     * called only where a read refuses, and never by a {@code tryRead} or {@link UuidFormat#isValid}. Both methods are
+     * required, with no default, so that a refusal answers each kind itself.
+     *
+     * <p>A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller
+     * may know its call by it. A read of octets hands a view of the caller's array, made for the refusal, whose every
+     * character is the octet of its value, so that a range and an index into it are a range and an index into the array.
+     * The sequence must not be retained past the call. An answer of null is thrown, and so is a
+     * {@link NullPointerException}.
+     */
+    public interface ReadRefusal {
+
+        /**
+         * The exception for the text over {@code [from, to)} of {@code text}, which is not a UUID's 36-character form.
+         *
+         * @param format the format whose read refused it
+         * @param reason what was wrong, as {@link UuidSyntaxException#reason()} says it
+         * @param index where, as {@link UuidSyntaxException#index()} says it: into {@code text} from its start, not into
+         *        the range
+         */
+        RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index);
+
+        /**
+         * The exception for a UUID the format's options refuse: the text over {@code [from, to)} of {@code text} is a
+         * UUID's form, and the UUID it names breaks {@code constraint}, the first option in judging order it breaks. The
+         * text is all of the UUID: its version is the digit at {@code from + 14}, its variant read from the one at
+         * {@code from + 19}, and {@code UuidFormat.STANDARD.readUuid(text, from, to)} makes it.
+         *
+         * @param format the format whose read refused it, whose {@link UuidFormat#variants()} and
+         *        {@link UuidFormat#versions()} say what it admits
+         */
+        RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint);
+
+        /**
+         * The refusal a format reads with where it is given none: a {@link UuidSyntaxException} for text not of the form
+         * and a {@link UuidConstraintException} for a UUID the options refuse, each holding nothing of the text.
+         */
+        static ReadRefusal throwing() {
+            return ThrowingRefusals.READ;
+        }
+    }
+
+    /**
+     * What a write of a {@link UuidFormat} throws in place of a value it refuses: the format is built with one
+     * ({@link UuidFormat.Builder#writeRefusal}), and throws what it answers. A write refuses where the format's read would
+     * refuse the text it would write: a UUID the options refuse, and a {@code String} that is not a UUID's form or names
+     * one they refuse. Every 128 bits have a text, so no value is refused for want of one, and a value is never refused as
+     * syntax. Each method is handed the text of what the write was asked to write, then the format that refused, then
+     * why; it answers the exception to throw, and no value. A write of a {@code String} hands the caller's own text, the
+     * same reference. A write of a {@link java.util.UUID} or of its halves hands the library's spelling of it, the text
+     * its write would have written: 36 characters, RFC 9562's form in lower case, the same whatever the format's
+     * options. The spelling is made only when the refusal is to be called, and is a view of the two halves, so that no
+     * {@code String} is made unless the caller makes one. It is called only where a write refuses, and the sink is then as
+     * it was. Both methods are required, with no default. An answer of null is thrown, and so is a
+     * {@link NullPointerException}.
+     */
+    public interface WriteRefusal {
+
+        /**
+         * The exception for {@code text}, a {@code String} given to be written, which the format's read refuses for
+         * {@code reason} at {@code index}, an index into {@code text}.
+         *
+         * @param format the format whose write refused it
+         */
+        RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index);
+
+        /**
+         * The exception for a UUID the format's options refuse, given to be written as a {@code String}, as a
+         * {@link java.util.UUID} or as its halves, into a {@link StringBuilder} or a {@code byte[]}, which breaks
+         * {@code constraint}, the first option in judging order it breaks. {@code text} is all of the UUID, 36 characters,
+         * whether it is the caller's own or the library's spelling.
+         *
+         * @param format the format whose write refused it
+         */
+        RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link UuidSyntaxException} or a
+         * {@link UuidConstraintException}, holding nothing of the value or the text.
+         */
+        static WriteRefusal throwing() {
+            return ThrowingRefusals.WRITE;
+        }
+    }
+
+    /**
      * The options of a {@link UuidFormat} and its refusals, each unset or the library's until given; an option given
      * twice is the second. A list is the set it holds, so an empty one admits no UUID and is refused, where an unset
      * one admits every UUID.

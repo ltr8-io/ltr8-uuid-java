@@ -16,6 +16,8 @@
 package io.ltr8.uuid;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

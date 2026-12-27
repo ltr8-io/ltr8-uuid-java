@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;

@@ -17,6 +17,8 @@ package io.ltr8.uuid;
 
 import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 
 /**

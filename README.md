@@ -188,6 +188,10 @@ UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).valida
 
 ## The caller's refusals
 
+The two refusals are interfaces nested in the format, `UuidFormat.ReadRefusal` and `UuidFormat.WriteRefusal`, so that
+a class that implements the refusals of two ltr8 libraries imports both; the rest of this section names them short.
+`UuidOptionRefusal`, the builder's, is the library's own name and stays where it is.
+
 Each refusal is handed the text of what was read or written first, then the format that refused, so that one
 refusal given to several formats reads their options back, then why. It is handed no value: a UUID's text is all of
 it, 36 characters, whose version is the digit at index 14 of the form and whose variant is read from the one at 19,
@@ -195,10 +199,10 @@ and `UuidFormat.STANDARD.readUuid` of it makes the UUID where a caller wants one
 
 | Interface | Method | Reached by | What a caller does with it |
 |---|---|---|---|
-| `ReadRefusal` | `syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index)` | every read of a text not of the form | names the place in its own buffer, by `index`, and words the refusal |
-| `ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint)` | every read of a UUID the options refuse | quotes the text, and names the version or variant found against `format`'s `versions()` or `variants()` |
-| `WriteRefusal` | `syntax(CharSequence text, UuidFormat format, Reason reason, int index)` | `write(StringBuilder, String)` of a text not of the form | as the read's, of the caller's own `String` |
-| `WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint)` | every write of a UUID the options refuse: of a `String`, a `UUID` or its halves, into a `StringBuilder` or a `byte[]` | as the read's; the text is the caller's `String`, or the library's spelling of the value |
+| `UuidFormat.ReadRefusal` | `syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index)` | every read of a text not of the form | names the place in its own buffer, by `index`, and words the refusal |
+| `UuidFormat.ReadRefusal` | `constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint)` | every read of a UUID the options refuse | quotes the text, and names the version or variant found against `format`'s `versions()` or `variants()` |
+| `UuidFormat.WriteRefusal` | `syntax(CharSequence text, UuidFormat format, Reason reason, int index)` | `write(StringBuilder, String)` of a text not of the form | as the read's, of the caller's own `String` |
+| `UuidFormat.WriteRefusal` | `constraint(CharSequence text, UuidFormat format, Constraint constraint)` | every write of a UUID the options refuse: of a `String`, a `UUID` or its halves, into a `StringBuilder` or a `byte[]` | as the read's; the text is the caller's `String`, or the library's spelling of the value |
 
 A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller may
 know its call by it. A write of a `String` hands that `String`. A write of a `UUID` or of its halves hands the
@@ -218,7 +222,7 @@ Use it to throw an exception of your own without the library's being built first
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
-UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new ReadRefusal() {
+UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new UuidFormat.ReadRefusal() {
     public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
         return new BadRequest("not a UUID at " + index);
     }
@@ -244,7 +248,7 @@ UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && le
 | Read into the caller's type            | `UuidFormat.readValue(text, UuidValue)`, `tryReadValue`                                    |
 | Read a range, or octets                | each of those over `(CharSequence, from, to)` and over `(byte[], from, to)`                |
 | Admit only some variants or versions   | `UuidFormat.builder()…build()`, throwing `UuidConstraintException`; `UuidFormat.STANDARD`  |
-| Decide what a refusal throws           | `UuidFormat.Builder.readRefusal(ReadRefusal)`, `writeRefusal(WriteRefusal)`                |
+| Decide what a refusal throws           | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, `writeRefusal(UuidFormat.WriteRefusal)` |
 | Judge options without building         | `UuidFormat.Builder.validate(UuidOptionRefusal)`                                           |
 | Write the text                         | `UuidFormat.write(StringBuilder, …)` of a `UUID`, its halves or a `String`; `write(byte[], offset, …)` |
 | Whether a write would succeed          | `UuidFormat.isWritable(UUID)`, `isWritable(most, least)`, `isWritable(CharSequence)`        |
@@ -264,8 +268,8 @@ UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && le
 families a UUID's layout can belong to: `NCS_COMPATIBLE`, `IETF`, `MICROSOFT_COMPATIBLE` and `RESERVED_FUTURE`.
 `UuidSyntaxException.Reason` has three: `LENGTH`, `SEPARATOR` and `DIGIT`. `UuidConstraintException.Constraint` has
 two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option`) and what is wrong with it
-(`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `ReadRefusal`, `WriteRefusal` and
-`UuidOptionRefusal` are the caller's functions.
+(`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidFormat.ReadRefusal`,
+`UuidFormat.WriteRefusal` and `UuidOptionRefusal` are the caller's functions.
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
 constraint, keeps a default arm. A new kind of refusal, a new subtype of `UuidParserException`, is a change a caller
 sees: it breaks a switch over `UuidParserException` with no `default`.
@@ -287,16 +291,16 @@ removed member, and what a caller writes in its place:
 | `UuidParser.ANY` | `UuidFormat.STANDARD` |
 | `UuidParser.Builder.variants`, `versions(long...)`, `validate`, `build` | the same on `UuidFormat.Builder` |
 | `UuidParser.Builder.versions(Collection<Integer>)` | `UuidFormat.Builder.versions(Collection<Long>)`, or `versions(long...)` |
-| `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
+| `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
 | `UuidParser.parse` of the three inputs | `readUuid`, or `readValue(…, value)` for a value of the caller's |
 | `UuidParser.tryParse` of the three inputs | `tryReadUuid`, or `tryReadValue(…, value)` |
 | `UuidParser.isValid` | `UuidFormat.isValid` |
 | `UuidParser.violation(UUID)`, an `Optional<Constraint>` | `UuidFormat.isWritable(UUID)`, a `boolean`; a caller who wants the constraint writes, and its `WriteRefusal` is handed it |
 | `UuidParser.variants()`, a `List<UuidVariant>`, empty where unset | `UuidFormat.variants()`, an `Optional<List<UuidVariant>>`, empty where unset |
 | `UuidParser.versions()`, a `List<Integer>`, empty where unset | `UuidFormat.versions()`, an `Optional<List<Long>>`, empty where unset |
-| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides; `constraint` is handed the text and not the halves |
-| `UuidRefusal.throwing()` | `ReadRefusal.throwing()` |
-| `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `ReadRefusal` is a class of the caller's with both methods |
+| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `UuidFormat.ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides; `constraint` is handed the text and not the halves |
+| `UuidRefusal.throwing()` | `UuidFormat.ReadRefusal.throwing()` |
+| `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `UuidFormat.ReadRefusal` is a class of the caller's with both methods |
 
 A refusal of the parser that answered a value in place of throwing has no equal: a format's read answers a value or
 throws. A caller that wants a value for a refused text calls `tryReadValue` and supplies it, or catches what its

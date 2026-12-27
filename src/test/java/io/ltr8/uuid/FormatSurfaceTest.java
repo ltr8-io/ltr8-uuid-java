@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -86,6 +88,9 @@ class FormatSurfaceTest {
         assertEquals(Set.of("syntax(CharSequence,UuidFormat,Reason,int)", "constraint(CharSequence,UuidFormat,Constraint)",
                 "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : new Class<?>[] {ReadRefusal.class, WriteRefusal.class}) {
+            assertEquals(UuidFormat.class, refusal.getEnclosingClass(), "nested in the format, so that a class that "
+                    + "implements two libraries' refusals imports both");
+            assertTrue(refusal.isInterface() && Modifier.isPublic(refusal.getModifiers()), refusal::toString);
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));
             for (Method method : refusal.getMethods()) {
                 if (!Modifier.isStatic(method.getModifiers())) {

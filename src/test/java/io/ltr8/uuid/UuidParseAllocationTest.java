@@ -19,6 +19,8 @@ import static io.ltr8.uuid.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;

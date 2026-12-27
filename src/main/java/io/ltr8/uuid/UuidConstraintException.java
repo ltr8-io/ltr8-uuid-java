@@ -16,13 +16,13 @@
 package io.ltr8.uuid;
 
 /**
- * Thrown by {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()}, a {@link UuidFormat}'s refusals unless
- * it is given others, when the text, or a value written, is a UUID and the format's options refuse it: a different
- * type from
- * {@link UuidSyntaxException} so that text not of the form and a UUID outside the options are told apart.
- * {@link #constraint()} names the option; the message is for reading, and may change. It holds nothing of the text,
- * the UUID among it, and is safe to log: a caller that must have the UUID gives a {@link ReadRefusal}, whose
- * {@link ReadRefusal#constraint} is handed its halves, or a {@link WriteRefusal}.
+ * Thrown by {@link UuidFormat.ReadRefusal#throwing()} and {@link UuidFormat.WriteRefusal#throwing()}, a
+ * {@link UuidFormat}'s refusals unless it is given others, when the text, or a value written, is a UUID and the
+ * format's options refuse it: a different type from {@link UuidSyntaxException} so that text not of the form and a
+ * UUID outside the options are told apart. {@link #constraint()} names the option; the message is for reading, and
+ * may change. It holds nothing of the text, the UUID among it, and is safe to log: a caller that must have the UUID
+ * gives a {@link UuidFormat.ReadRefusal}, whose {@link UuidFormat.ReadRefusal#constraint} is handed its text, or a
+ * {@link UuidFormat.WriteRefusal}.
  */
 public final class UuidConstraintException extends UuidParserException {
 

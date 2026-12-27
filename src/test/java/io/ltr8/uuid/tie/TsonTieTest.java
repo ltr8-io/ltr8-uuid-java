@@ -19,15 +19,15 @@ import static java.lang.invoke.MethodType.methodType;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.ltr8.uuid.ReadRefusal;
 import io.ltr8.uuid.UuidConstraintException;
 import io.ltr8.uuid.UuidConstraintException.Constraint;
 import io.ltr8.uuid.UuidFormat;
+import io.ltr8.uuid.UuidFormat.ReadRefusal;
+import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import io.ltr8.uuid.UuidValue;
 import io.ltr8.uuid.Uuids;
-import io.ltr8.uuid.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
