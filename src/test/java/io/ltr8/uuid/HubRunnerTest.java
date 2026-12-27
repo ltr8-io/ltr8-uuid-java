@@ -395,6 +395,32 @@ class HubRunnerTest {
     }
 
     /**
+     * A read over a range is held to the case's index counted from the range's start, which the port counts from the
+     * start of the caller's buffer: through the library's refusal and a caller's.
+     */
+    @Test
+    void aReadOverARangeIsHeldToTheIndexFromItsStart() {
+        String g = "0123456g-89ab-4def-8123-456789abcdef";
+        String buffer = "xyz" + g + "0-0";
+        Case digit = refused(null, g, new Refusal("DIGIT", 7, null, false));
+        UuidFormat f = UuidFormat.STANDARD;
+        Judgement j = judgement();
+        new HubVectorsTest.Read("r", g, 3, false, null, () -> f.readUuid(buffer, 3, 39)).judge("s", digit, j);
+        assertEquals(List.of(), j.differences);
+        j = judgement();
+        new HubVectorsTest.Read("r", g, 3, false, null, () -> f.readUuid(g)).judge("s", digit, j);
+        assertNamed(j.differences, "s: r refused DIGIT at 4");
+        HubVectorsTest.Recorded recorded = new HubVectorsTest.Recorded();
+        UuidFormat answering = UuidFormat.builder().readRefusal(recorded).build();
+        j = judgement();
+        recorded.judge("s", "r", digit, g, 3, false, null, () -> answering.readUuid(buffer, 3, 39), j);
+        assertEquals(List.of(), j.differences);
+        j = judgement();
+        recorded.judge("s", "r", digit, g, 3, false, null, () -> answering.readUuid(g), j);
+        assertNamed(j.differences, "s: r refused DIGIT at 4");
+    }
+
+    /**
      * A read that answers a text is held to the text as given, which keeps the case of its digits: through the
      * library's refusal, a caller's, and quietly. Each wrong answer is named for the read.
      */
