@@ -90,7 +90,9 @@ class HubRunnerTest {
     @Test
     void aRefusedWriteSeesEveryWrongAnswer() {
         assertEquals(List.of(), write(VARIANTS, refusing(VARIANTS)));
-        assertFalse(write(VARIANTS, sink -> sink.append(TEXT)).isEmpty(), "a text written for a refusal");
+        List<String> wrote = write(VARIANTS, sink -> sink.append(TEXT));
+        assertTrue(wrote.size() == 1 && wrote.get(0).startsWith("s: w wrote "), "a text written for a refusal, named"
+                + " as written: " + wrote);
         assertFalse(write(VARIANTS, refusing(Answer.refused(Kind.SYNTAX, "VARIANTS", null))).isEmpty(),
                 "another kind");
         assertFalse(write(VARIANTS, refusing(Answer.refused(Kind.CONSTRAINT, "VERSIONS", null))).isEmpty(),
@@ -495,7 +497,9 @@ class HubRunnerTest {
         UUID low = UUID.fromString("7fffffff-0000-0000-0000-000000000000");
         UUID high = UUID.fromString("80000000-0000-0000-0000-000000000000");
         assertEquals(List.of(), HubVectorsTest.order(List.of(high, low), Uuids.OCTET_ORDER));
-        assertFalse(HubVectorsTest.order(List.of(high, low), UUID::compareTo).isEmpty(), "the JDK's signed order");
+        List<String> signed = HubVectorsTest.order(List.of(high, low), UUID::compareTo);
+        assertNamed(signed, "the order does not order 2 UUIDs as their lower-case text");
+        assertNamed(signed, "the order orders " + high + " and " + low + " otherwise than their octets");
     }
 
     /** The build of a case's format is compared with the case's verdict on its options. */
