@@ -28,7 +28,7 @@ import java.util.function.Supplier;
  */
 final class Answered extends RuntimeException {
 
-    private final transient Object answer;
+    private final Object answer;
 
     Answered(Object answer) {
         super("answered", null, false, false);

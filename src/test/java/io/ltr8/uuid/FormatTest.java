@@ -270,7 +270,11 @@ class FormatTest {
         assertEquals(V7.toUpperCase(Locale.ROOT), sink.toString());
     }
 
-    /** The spelling of a refused UUID is its text in lower case, character by character, as a sequence of 36. */
+    /**
+     * The spelling of a refused UUID is its text in lower case, character by character, as a sequence of 36: its
+     * {@code charAt}, its {@code toString} and its {@code subSequence} of every range agree with
+     * {@link UUID#toString()}, and an index or a range outside the 36 throws.
+     */
     @Test
     void theSpellingOfARefusedUuidIsItsLowerCaseText() {
         List<CharSequence> spelled = new ArrayList<>();
@@ -300,9 +304,18 @@ class FormatTest {
                 assertEquals(expected.charAt(i), text.charAt(i), expected);
             }
             assertEquals(expected, text.toString());
-            assertEquals(expected.substring(9, 23), text.subSequence(9, 23).toString());
+            for (int start = 0; start <= 36; start++) {
+                for (int end = start; end <= 36; end++) {
+                    CharSequence part = text.subSequence(start, end);
+                    assertEquals(end - start, part.length(), expected);
+                    assertEquals(expected.substring(start, end), part.toString(), expected);
+                }
+            }
             assertThrows(IndexOutOfBoundsException.class, () -> text.charAt(36));
             assertThrows(IndexOutOfBoundsException.class, () -> text.charAt(-1));
+            assertThrows(IndexOutOfBoundsException.class, () -> text.subSequence(-1, 4));
+            assertThrows(IndexOutOfBoundsException.class, () -> text.subSequence(0, 37));
+            assertThrows(IndexOutOfBoundsException.class, () -> text.subSequence(5, 4));
             assertEquals(uuid, UuidFormat.STANDARD.readUuid(text));
         }
     }
@@ -428,6 +441,10 @@ class FormatTest {
         assertFalse(format.isValid(octets, 0, 37));
         assertEquals(Optional.empty(), format.tryReadUuid(octets, 0, 36));
         assertEquals(Optional.empty(), format.tryReadString(octets, 1, 37));
+        byte[] inside = ("[" + V4.toUpperCase(Locale.ROOT) + "]").getBytes(StandardCharsets.US_ASCII);
+        assertEquals(Optional.of(V4.toUpperCase(Locale.ROOT)), format.tryReadString(inside, 1, 37),
+                "the range read, and not the array");
+        assertEquals(V4.toUpperCase(Locale.ROOT), format.readString(inside, 1, 37), "the range read, and not the array");
         assertEquals(Optional.of(UUID.fromString(V4)), format.tryReadUuid(V4));
         assertEquals(Optional.of(V4), format.tryReadString(V4));
     }

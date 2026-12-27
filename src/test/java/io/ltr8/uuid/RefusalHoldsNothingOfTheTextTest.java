@@ -43,7 +43,8 @@ import org.junit.jupiter.api.function.Executable;
  * A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and the text's
  * length; no accessor answers anything made from the text, the UUID among it; and it has no cause and no suppressed
  * exception. Every path is taken: text and octets, whole and ranged, of a format and of one given the throwing
- * refusals, read and written as a {@code String}, by the form and by a constraint.
+ * refusals, read and written as a {@code String}, by the form and by a constraint; and a UUID refused by a constraint
+ * is written besides, as a {@code UUID} and as its halves, into a {@code StringBuilder} and into a {@code byte[]}.
  */
 class RefusalHoldsNothingOfTheTextTest {
 
@@ -92,7 +93,7 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
-        assertEquals(8 * 10, refusals);
+        assertEquals(8 * 10 + 3 * 6, refusals, "ten paths of each text, and six writes of each of the three UUIDs");
     }
 
     /** Every piece of three characters of the text, in either case, so that a UUID written another way is caught. */
@@ -106,7 +107,10 @@ class RefusalHoldsNothingOfTheTextTest {
         return pieces;
     }
 
-    /** {@code text} refused by every path: text and octets, whole and ranged, read and written. */
+    /**
+     * {@code text} refused by every path: text and octets, whole and ranged, read and written; and where it is a UUID,
+     * refused by a constraint, that UUID written as a value.
+     */
     private static List<RuntimeException> refusals(UuidFormat format, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
@@ -128,6 +132,20 @@ class RefusalHoldsNothingOfTheTextTest {
                 () -> bound.readUuid(octetsBuffer, 2, octetsTo),
                 () -> bound.write(new StringBuilder(), text))) {
             refused.add(assertThrows(RuntimeException.class, parse, () -> text + " was not refused"));
+        }
+        if (UuidFormat.STANDARD.isValid(text)) {
+            UUID uuid = UuidFormat.STANDARD.readUuid(text);
+            long most = uuid.getMostSignificantBits();
+            long least = uuid.getLeastSignificantBits();
+            for (Executable write : List.<Executable>of(
+                    () -> format.write(new StringBuilder(), uuid),
+                    () -> format.write(new StringBuilder(), most, least),
+                    () -> format.write(new byte[36], 0, uuid),
+                    () -> format.write(new byte[40], 2, most, least),
+                    () -> bound.write(new StringBuilder(), uuid),
+                    () -> bound.write(new byte[36], 0, most, least))) {
+                refused.add(assertThrows(UuidConstraintException.class, write, () -> uuid + " was not refused"));
+            }
         }
         return refused;
     }

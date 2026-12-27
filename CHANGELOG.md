@@ -5,44 +5,44 @@ this port's own.
 
 ## Unreleased
 
-An experiment for ltr8-io/ltr8-io-standards#99, not for release.
+An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes for a caller of 1.0.0:
 
-- `UuidFormat` reads RFC 9562's text and writes it under one set of options, built by `UuidFormat.builder()`, with
-  `UuidFormat.STANDARD` the format of none. Its builder takes `variants` and `versions` as the parser's does, and a
-  `ReadRefusal` and a `WriteRefusal`, each answering the exception to throw. The reads are `readUuid`, `readValue`
-  with a `UuidValue` given at the read, and `readString`, each over a `CharSequence`, a range of one or a range of a
-  `byte[]`, with a `tryRead` beside each and `isValid`. The writes append a `UUID`, its two halves or a `String` to a
-  `StringBuilder`, or set a `UUID` or its halves into a `byte[]`, and refuse what the format's read would refuse.
-- The format replaces the parser. Removed: `UuidParser` and its builder, `UuidParser.ANY` and the builder's
-  `reading`; `UuidRefusal`, whose functions answered a value, with `UuidRefusal.of` and its two function types; and
-  the static functions of `Uuids` that were a call on `UuidFormat.STANDARD`: `parse`, `tryParse` and `isValid` of
-  each input, `parser()` and `writeText`. The README's "What was removed" names what replaces each. A caller who
-  answered a refusal with a value calls `tryReadValue`, or catches what its `ReadRefusal` answers.
-- The refusals keep their reasons and indexes. `UuidParserException` keeps its name. A constraint refusal's message
-  now says "the format admits" where it said "the parser admits"; the message is not part of the contract.
-- Aligned with the other Java formats, each a break of a released name or type:
-  - every method of `ReadRefusal` and `WriteRefusal` is handed the format that refused, after what was read or
-    written and before the reason or constraint, so that a refusal reads the options back;
-  - a `WriteRefusal` is handed what it was asked to write first: the text of a `String`, or the halves of a `UUID`
-    or of the halves written. A `String` refused by a constraint has a method of its own, handed the text and the
-    halves it names;
-  - `violation(UUID)` and `violation(long, long)` are `isWritable(UUID)` and `isWritable(long, long)`, a `boolean`;
-  - `variants()` and `versions()` answer an `Optional`, empty where the option was not set, and `versions()` a list
-    of `Long`; the builder's `versions(Collection<Integer>)` is `versions(Collection<Long>)`, beside
-    `versions(long...)`;
-  - a value function that returns null makes every read through it throw a `NullPointerException`, `tryReadValue`
-    too, where `readValue` returned null and `tryReadValue` answered empty.
-- The refusals are handed text, and no value:
-  - `ReadRefusal.constraint` is handed the text, its range, the format and the constraint, and no longer the two
-    halves; the text is all of the UUID, and `UuidFormat.STANDARD.readUuid` of it makes it;
-  - `WriteRefusal` has two methods, `syntax` and `constraint`, each handed the text of what was written. A write of a
-    `String` hands the caller's own text; a write of a `UUID` or of its halves hands the library's spelling of it,
-    its lower-case text, made only when the refusal is to be called. The two `constraint` methods of the halves are
-    one;
-  - `isWritable(CharSequence)` is true exactly where a write of the text would succeed.
-- `ReadRefusal` and `WriteRefusal` are nested in the format, as `UuidFormat.ReadRefusal` and
-  `UuidFormat.WriteRefusal`, and the top-level interfaces are removed, so that a class that implements the refusals of
-  two ltr8 libraries imports both. Their methods are unchanged.
+- Added: `UuidFormat`, which reads RFC 9562's text and writes it under one set of options. `UuidFormat.STANDARD` is
+  the format of none, and `UuidFormat.builder()` takes `variants`, `versions`, a `readRefusal` and a `writeRefusal`,
+  with `validate` and `build` as the parser's builder had them.
+  - The reads are `readUuid`, `readValue`, with a `UuidValue` given at the read, and `readString`, the text as given.
+    Each reads a `CharSequence`, a range of one or a range of a `byte[]`, and has a `tryRead` beside it. `isValid` is
+    true exactly where a read would answer.
+  - The writes append a `UUID`, its two halves or a `String` to a `StringBuilder`, or set a `UUID` or its halves into
+    a `byte[]` and return the index after them. A write refuses what the format's read would refuse. `isWritable`, of
+    a `UUID`, of its halves or of a text, is true exactly where a write would succeed.
+  - `UuidFormat.ReadRefusal` and `UuidFormat.WriteRefusal`, given to the builder, answer the exception the format
+    throws, and never a value. Each has `syntax`, handed the text, the format, the reason and the index, and
+    `constraint`, handed the text, the format and the constraint; a read's are handed the range besides. A write of a
+    `UUID` or of its halves hands its lower-case text. `throwing()` answers the library's own exceptions, the default.
+- Removed: `UuidParser`, with `UuidParser.ANY` and `UuidParser.Builder`; `UuidRefusal`, with `of`, `throwing`,
+  `SyntaxFunction` and `ConstraintFunction`; and the functions of `Uuids` that read or wrote the text: `parse`,
+  `tryParse` and `isValid` of each input, both `writeText` and `parser()`. The README's "What was removed" names
+  what replaces each.
+- What a caller changes:
+  - `Uuids.parse`, `tryParse` and `isValid`, and `UuidParser.ANY`'s, are `UuidFormat.STANDARD`'s `readUuid`,
+    `tryReadUuid` and `isValid`. `Uuids.writeText(most, least, out)` is `UuidFormat.STANDARD.write(out, most, least)`,
+    and `writeText(most, least, bytes, offset)` is `write(bytes, offset, most, least)`.
+  - `Uuids.parser()` is `UuidFormat.builder()`. A parser built with `reading(value, refusal)` is a format whose read
+    is handed the value, `readValue(text, value)`, and whose `readRefusal` answers the exception to throw. A caller
+    who answered a refusal with a value calls `tryReadValue`, or catches what its refusal answers.
+  - A constraint refusal is handed the text of the UUID, and not its two halves; `UuidFormat.STANDARD.readUuid` of
+    the text makes it.
+  - `violation(UUID)`, an `Optional<Constraint>`, is `isWritable(UUID)`, a `boolean`. A caller who wants the
+    constraint writes, and its `WriteRefusal` is handed it.
+  - `variants()` and `versions()` answer an `Optional`, empty where the option was not set, where they answered an
+    empty list. `versions()` is a list of `Long`, where it was of `Integer`, and the builder's
+    `versions(Collection<Integer>)` is `versions(Collection<Long>)`; `versions(long...)` is kept.
+  - A value function that returns null makes every read through it throw a `NullPointerException`, `tryReadValue`
+    too, where `parse` returned null and `tryParse` answered empty.
+- Kept: `UuidParserException`, its name, and its two kinds with their reasons and indexes; `UuidOptionRefusal`,
+  `UuidValue`, `UuidVariant`, and the other functions of `Uuids`. A constraint refusal's message says "the format
+  admits" where it said "the parser admits"; the message is not part of the contract.
 
 ## 1.0.0 - 2026-12-17
 

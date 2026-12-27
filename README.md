@@ -227,8 +227,7 @@ UuidFormat ids = UuidFormat.builder().versions(7).readRefusal(new UuidFormat.Rea
         return new BadRequest("not a UUID at " + index);
     }
 
-    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint,
-            long most, long least) {
+    public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format, Constraint constraint) {
         return new BadRequest("not a UUID of the versions " + format.versions().orElseThrow());
     }
 }).build();

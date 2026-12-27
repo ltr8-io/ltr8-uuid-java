@@ -443,8 +443,9 @@ public final class UuidFormat {
 
     /**
      * Whether a write of {@code text}, {@link #write(StringBuilder, String)}, would succeed: true exactly where
-     * {@link #isValid(CharSequence)} is, since a text is written where it is read. No refusal is called, and no
-     * exception made.
+     * {@link #isValid(CharSequence)} is, since a text is written where it is read. It takes any {@code CharSequence},
+     * as {@code isValid} does, though the write takes a {@code String}: a sequence is answered as a {@code String} of
+     * its characters would be. No refusal is called, and no exception made.
      *
      * @throws NullPointerException if {@code text} is null
      */
