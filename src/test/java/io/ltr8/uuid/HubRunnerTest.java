@@ -231,6 +231,19 @@ class HubRunnerTest {
         assertEquals(15, HubWrites.versionBits(-1L));
     }
 
+    /** A format given a caller's refusal that throws the library's own fails the write, refused or not. */
+    @Test
+    void aWriteGivenACallersRefusalThatThrowsTheLibrarysFails() {
+        UuidFormat ncs = UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE).build();
+        assertFalse(write(VARIANTS, sink -> HubWrites.byCaller(() -> ncs.write(sink, UUID_OF_TEXT))).isEmpty(),
+                "the library's refusal where the caller's was given");
+        UuidFormat answering = UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE)
+                .writeRefusal(new Answering(TEXT, UUID_OF_TEXT)).build();
+        assertEquals(List.of(), write(VARIANTS, sink -> HubWrites.byCaller(() -> answering.write(sink, UUID_OF_TEXT))));
+        assertEquals(List.of(), write(Answer.written(TEXT), sink -> HubWrites.byCaller(() -> UuidFormat.STANDARD
+                .write(sink, UUID_OF_TEXT))));
+    }
+
     /** The answer a case's write is held to is the runner's own work, through {@code expected}. */
     @Test
     void theExpectedAnswerOfAWriteIsTheCases() {

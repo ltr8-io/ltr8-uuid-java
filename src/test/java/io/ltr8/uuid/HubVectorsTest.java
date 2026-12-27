@@ -253,13 +253,23 @@ class HubVectorsTest {
         UuidFormat thrown = builder(c).build();
         UuidFormat answering = builder(c).writeRefusal(new Answering(spelled(uuid), uuid)).build();
         Judged w = new Judged(j, stage, expected);
-        for (UuidFormat f : List.of(thrown, answering)) {
-            String by = f == thrown ? "" : "caller's refusal ";
-            w.write(by + "write(StringBuilder, UUID)", sink -> f.write(sink, uuid));
-            w.write(by + "write(StringBuilder, long, long)", sink -> f.write(sink, most, least));
-            w.octets(by + "write(byte[], int, UUID)", d -> f.write(d, HubWrites.AT, uuid));
-            w.octets(by + "write(byte[], int, long, long)", d -> f.write(d, HubWrites.AT, most, least));
-        }
+        w.write("write(StringBuilder, UUID)", sink -> thrown.write(sink, uuid));
+        w.write("write(StringBuilder, long, long)", sink -> thrown.write(sink, most, least));
+        w.octets("write(byte[], int, UUID)", d -> thrown.write(d, HubWrites.AT, uuid));
+        w.octets("write(byte[], int, long, long)", d -> thrown.write(d, HubWrites.AT, most, least));
+        String by = "caller's refusal ";
+        w.write(by + "write(StringBuilder, UUID)", sink -> HubWrites.byCaller(() -> answering.write(sink, uuid)));
+        w.write(by + "write(StringBuilder, long, long)",
+                sink -> HubWrites.byCaller(() -> answering.write(sink, most, least)));
+        int[] end = new int[1];
+        w.octets(by + "write(byte[], int, UUID)", d -> {
+            HubWrites.byCaller(() -> end[0] = answering.write(d, HubWrites.AT, uuid));
+            return end[0];
+        });
+        w.octets(by + "write(byte[], int, long, long)", d -> {
+            HubWrites.byCaller(() -> end[0] = answering.write(d, HubWrites.AT, most, least));
+            return end[0];
+        });
         w.check("isWritable(UUID)", thrown.isWritable(uuid));
         w.check("isWritable(long, long)", thrown.isWritable(most, least));
     }
@@ -292,7 +302,8 @@ class HubVectorsTest {
         UuidFormat answering = builder(c).writeRefusal(new Answering(input, named)).build();
         Judged t = new Judged(j, "text", expected);
         t.text("write(StringBuilder, String)", input, sink -> thrown.write(sink, input));
-        t.text("caller's refusal write(StringBuilder, String)", input, sink -> answering.write(sink, input));
+        t.text("caller's refusal write(StringBuilder, String)", input,
+                sink -> HubWrites.byCaller(() -> answering.write(sink, input)));
         t.check("isWritable(CharSequence)", thrown.isWritable(input));
     }
 

@@ -294,6 +294,19 @@ final class HubWrites {
         }
     }
 
+    /**
+     * {@code write}, through a format given a caller's refusal: the library's own refusal thrown from it is named for
+     * that, so that a format the runner built without the caller's refusal fails where it refuses.
+     */
+    static void byCaller(Runnable write) {
+        try {
+            write.run();
+        } catch (UuidParserException e) {
+            throw new Answered(Answer.refused(Kind.CONSTRAINT, "the library's own refusal, "
+                    + e.getClass().getSimpleName() + ", from a format given a caller's", null));
+        }
+    }
+
     // The per-case wrapper.
 
     /** The shapes of a case, by which the wrapper requires its questions, each counted over the suite. */
