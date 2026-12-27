@@ -38,7 +38,7 @@ final class ThrowingRefusals {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
+                Constraint constraint, UuidVariant variant, long version) {
             return new UuidConstraintException(constraint);
         }
     };
@@ -52,7 +52,8 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint,
+                UuidVariant variant, long version) {
             return new UuidConstraintException(constraint);
         }
     };

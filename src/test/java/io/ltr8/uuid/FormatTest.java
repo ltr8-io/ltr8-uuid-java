@@ -241,7 +241,8 @@ class FormatTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UuidFormat refusing, Constraint constraint) {
+            public RuntimeException constraint(CharSequence text, UuidFormat refusing, Constraint constraint,
+                    UuidVariant variant, long version) {
                 texts.add(text);
                 handed.add(List.of(text.toString(), refusing, constraint));
                 return answer;
@@ -286,7 +287,8 @@ class FormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint,
+                            UuidVariant variant, long version) {
                         spelled.add(text);
                         return new IllegalStateException();
                     }
@@ -339,7 +341,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat refusing,
-                    Constraint constraint) {
+                    Constraint constraint, UuidVariant variant, long version) {
                 handed.add(text);
                 return answer;
             }
@@ -374,7 +376,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat refusing,
-                    Constraint constraint) {
+                    Constraint constraint, UuidVariant variant, long version) {
                 UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
                 long most = refused.getMostSignificantBits();
                 long least = refused.getLeastSignificantBits();
@@ -405,7 +407,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint) {
+                    Constraint constraint, UuidVariant variant, long version) {
                 return null;
             }
         }).build();
@@ -423,7 +425,7 @@ class FormatTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint) {
+                    Constraint constraint, UuidVariant variant, long version) {
                 throw new AssertionError("constraint refusal called");
             }
         };

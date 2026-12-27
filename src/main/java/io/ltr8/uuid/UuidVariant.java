@@ -19,6 +19,10 @@ package io.ltr8.uuid;
  * The family a UUID's layout belongs to, which the leading bits of its ninth octet say: the first hexadecimal digit
  * of the fourth group of its text. RFC 9562 defines the layouts of one family, {@link #IETF}, and sets aside the
  * others; every 128-bit value belongs to exactly one of the four. {@link Uuids#variant} answers it.
+ *
+ * <p>{@link java.util.UUID#variant()} answers a number for each, and it is not the constant's ordinal, which is 0 to 3:
+ * the JDK answers 0 for {@link #NCS_COMPATIBLE}, 2 for {@link #IETF}, 6 for {@link #MICROSOFT_COMPATIBLE} and 7 for
+ * {@link #RESERVED_FUTURE}.
  */
 public enum UuidVariant {
 

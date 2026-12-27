@@ -198,6 +198,7 @@ class HubVectorsTest {
                         differences.add("a format write refused the constraint " + e.constraint() + ", expected "
                                 + expected(c));
                     }
+                    defaultsAsReleased("a format write", e, differences);
                 }
             }
             if (!sink.toString().equals("kept")) {
@@ -275,7 +276,24 @@ class HubVectorsTest {
         }
     }
 
-    /** A caller's read refusal that records what it is handed and answers an exception it holds. */
+    /**
+     * The library's own constraint refusal is as 1.0.0 made it, whatever a caller's refusal is handed: of its class
+     * alone, with no cause, and with 1.0.0's message but for the word "format".
+     */
+    private static void defaultsAsReleased(String name, UuidConstraintException e, List<String> differences) {
+        String message = switch (e.constraint()) {
+            case VARIANTS -> "expected a UUID of a variant the format admits";
+            case VERSIONS -> "expected a UUID of a version the format admits";
+        };
+        if (e.getClass() != UuidConstraintException.class || !message.equals(e.getMessage()) || e.getCause() != null) {
+            differences.add(name + " refused with " + e + ", expected the library's own refusal: " + message);
+        }
+    }
+
+    /**
+     * A caller's read refusal that records what it is handed and answers an exception it holds. Its constraint is
+     * handed the variant and the four version bits of the UUID the text names, which it checks against the text.
+     */
     private static final class Recorded implements ReadRefusal {
 
         private static final RuntimeException ANSWER = new IllegalStateException("recorded");
@@ -289,8 +307,10 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                Constraint constraint) {
-            got = constraint;
+                Constraint constraint, UuidVariant variant, long version) {
+            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            got = variant == Uuids.variant(refused) && version == refused.version() ? constraint
+                    : "handed " + variant + " and version " + version + " for " + refused;
             return ANSWER;
         }
 
@@ -314,6 +334,8 @@ class HubVectorsTest {
                 if (!named(constraint, c)) {
                     differences.add(name + " refused the constraint " + constraint + ", expected " + expected(c));
                 }
+            } else if (got instanceof String handed) {
+                differences.add(name + " " + handed);
             } else if (c.accepted() == null) {
                 differences.add(name + " accepted " + uuid + ", expected " + expected(c));
             } else if (!Objects.equals(uuid, uuidOf((Map<?, ?>) c.accepted()))) {
@@ -347,6 +369,7 @@ class HubVectorsTest {
                             differences.add(name + " refused the constraint " + k.constraint() + ", expected "
                                     + expected(c));
                         }
+                        defaultsAsReleased(name, k, differences);
                     }
                 }
                 return;

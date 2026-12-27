@@ -27,7 +27,7 @@ import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import io.ltr8.uuid.UuidValue;
-import io.ltr8.uuid.Uuids;
+import io.ltr8.uuid.UuidVariant;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
@@ -35,7 +35,6 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -133,6 +132,8 @@ class TsonTieTest {
 
     private static final String V4 = "919108f7-52d1-4320-9bac-f847db4148a8";
     private static final String V7 = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f";
+    /** Of the variant NCS_COMPATIBLE, whose four bits where a version would be hold 4, which are no version. */
+    private static final String NCS = "919108f7-52d1-4320-7bac-f847db4148a8";
     private static final UuidType ANY = new UuidType(Optional.empty());
     private static final UuidType VERSION_7 = new UuidType(Optional.of(7L));
 
@@ -216,10 +217,10 @@ class TsonTieTest {
 
     /**
      * TSON words its own refusals, and quotes the text and names the version found and the one expected: a read refusal
-     * and a write refusal given to the format are handed what that takes, the text, from which the version is read,
-     * the caller's own on a read and the library's spelling of the value on a write, and the format, from which the
-     * version expected is read back, so that one refusal serves every format it is given to. A refused read builds the
-     * caller's exception alone.
+     * and a write refusal given to the format are handed what that takes, the text, the caller's own on a read and the
+     * library's spelling of the value on a write, the variant and the version found, so that the text is not read
+     * again, and the format, from which the version expected is read back, so that one refusal serves every format it
+     * is given to. A refused read builds the caller's exception alone.
      */
     @Test
     void theCallersDiagnosticsComeThroughTheRefusalsItGives() throws Throwable {
@@ -237,8 +238,8 @@ class TsonTieTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
-                    Constraint constraint) {
-                return new AtomException(text.subSequence(from, to) + found(text, from, to) + ", expected version "
+                    Constraint constraint, UuidVariant variant, long version) {
+                return new AtomException(text.subSequence(from, to) + found(variant, version) + ", expected version "
                         + expected(format));
             }
         }).writeRefusal(new WriteRefusal() {
@@ -248,9 +249,9 @@ class TsonTieTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint) {
-                return new AtomException(text + found(text, 0, text.length()) + ", expected version "
-                        + expected(format));
+            public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint,
+                    UuidVariant variant, long version) {
+                return new AtomException(text + found(variant, version) + ", expected version " + expected(format));
             }
         }).build();
         Tie tie = tie(format, UUID.class);
@@ -260,6 +261,9 @@ class TsonTieTest {
         assertEquals("x is not a valid UUID", assertThrows(AtomException.class, () -> {
             UUID unused = (UUID) tie.read().invokeExact((CharSequence) "x");
         }).getMessage());
+        assertEquals(NCS + " has no version, expected version 7", assertThrows(AtomException.class, () -> {
+            UUID unused = (UUID) tie.read().invokeExact((CharSequence) NCS);
+        }).getMessage(), "the four bits of another variant are no version");
         assertEquals(V4 + " is version 4, expected version 7", assertThrows(AtomException.class, () -> {
             tie.write().invokeExact(new StringBuilder(), UUID.fromString(V4.toUpperCase(java.util.Locale.ROOT)));
         }).getMessage(), "the library spells a refused UUID in lower case");
@@ -272,10 +276,9 @@ class TsonTieTest {
         }).getMessage());
     }
 
-    /** The version the UUID of the text names, which the text holds: read by the standard format, which admits it. */
-    private static String found(CharSequence text, int from, int to) {
-        OptionalInt version = Uuids.version(UuidFormat.STANDARD.readUuid(text, from, to));
-        return version.isEmpty() ? " has no version" : " is version " + version.getAsInt();
+    /** The version found, which is one only in RFC 9562's variant: the refusal is handed both. */
+    private static String found(UuidVariant variant, long version) {
+        return variant != UuidVariant.IETF ? " has no version" : " is version " + version;
     }
 
     /** The version a format of one version admits, read back from the format the refusal is handed. */
