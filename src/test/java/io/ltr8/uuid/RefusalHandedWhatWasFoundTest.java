@@ -180,6 +180,42 @@ class RefusalHandedWhatWasFoundTest {
     }
 
     /**
+     * A UUID of a variant other than IETF whose four bits are a version listed is refused for {@code versions}, since it
+     * has no version, and is handed the four bits as written, the listed one, through every read and every write.
+     * Beside it, the IETF UUID of the same bits is admitted by every write.
+     */
+    @Test
+    void aVersionListedOfAnotherVariantIsHandedItsBits() {
+        int calls = 0;
+        for (UUID uuid : uuids()) {
+            UuidVariant variant = variantOf(uuid.getLeastSignificantBits());
+            long version = uuid.getMostSignificantBits() >>> 12 & 0xF;
+            Recording refusal = new Recording();
+            UuidFormat format = UuidFormat.builder().versions(version).readRefusal(refusal).writeRefusal(refusal)
+                    .build();
+            if (variant == UuidVariant.IETF) {
+                assertEquals(true, format.isWritable(uuid), uuid::toString);
+                StringBuilder sink = new StringBuilder();
+                format.write(sink, uuid);
+                assertEquals(uuid.toString(), sink.toString());
+                continue;
+            }
+            assertEquals(false, format.isWritable(uuid), uuid::toString);
+            List<Consumer<UuidFormat>> forms = forms(uuid);
+            for (Consumer<UuidFormat> form : forms) {
+                assertSame(ANSWER, assertThrows(IllegalStateException.class, () -> form.accept(format)),
+                        uuid::toString);
+            }
+            assertEquals(forms.size(), refusal.handed.size(), uuid::toString);
+            for (Handed handed : refusal.handed) {
+                assertEquals(new Handed(Constraint.VERSIONS, variant, version), handed, uuid::toString);
+            }
+            calls += refusal.handed.size();
+        }
+        assertEquals(16 * 12 * 4 * 17, calls, "every value of the four bits in each of the three other variants");
+    }
+
+    /**
      * The four bits are handed whatever the variant, and are the version {@link Uuids#version} answers where the
      * variant is IETF; of another it answers none, and the refusal tells them apart by the variant it is handed.
      */
