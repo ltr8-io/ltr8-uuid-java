@@ -213,7 +213,8 @@ class HubVectorsTest {
             return;
         }
         Recorded recorded = new Recorded();
-        UuidFormat answering = builder(c).readRefusal(recorded).build();
+        // Built through the builder's other overloads, so that the format each builds is read, not only asked.
+        UuidFormat answering = builder(c, true).readRefusal(recorded).build();
         if (c.input() != null) {
             textReads(c, j, format, answering, recorded);
             if (!HubWrites.lone(c.input())) {
