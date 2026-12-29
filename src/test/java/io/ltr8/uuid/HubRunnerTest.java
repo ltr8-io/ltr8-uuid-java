@@ -263,6 +263,30 @@ class HubRunnerTest {
         assertEquals(UUID_OF_TEXT, HubVectorsTest.uuidOf(Map.of("octets", "0123456789ab4def8123456789abcdef")));
     }
 
+    /** The differences of one read back of {@code written}, which is told to the judgement by its name. */
+    private static List<String> readBack(UuidFormat format, String written, UUID uuid) {
+        Judgement j = judgement();
+        HubVectorsTest.readBack(j, "s: b", format, written, uuid);
+        assertEquals(List.of("s: b"), List.copyOf(j.asked));
+        return j.differences;
+    }
+
+    /**
+     * The read back of a text written is held to the value read: another value read back, or a refusal of it, is a
+     * difference.
+     */
+    @Test
+    void aReadBackSeesAnotherValueAndARefusal() {
+        assertEquals(List.of(), readBack(UuidFormat.STANDARD, TEXT, UUID_OF_TEXT));
+        assertEquals(List.of(), readBack(UuidFormat.STANDARD, TEXT.toUpperCase(), UUID_OF_TEXT));
+        assertFalse(readBack(UuidFormat.STANDARD, TEXT, new UUID(UUID_OF_TEXT.getMostSignificantBits(),
+                UUID_OF_TEXT.getLeastSignificantBits() ^ 1)).isEmpty(), "another value read back");
+        assertFalse(readBack(UuidFormat.STANDARD, "0123456g-89ab-4def-8123-456789abcdef", UUID_OF_TEXT).isEmpty(),
+                "a syntax refusal of the text written");
+        assertFalse(readBack(UuidFormat.builder().versions(7).build(), TEXT, UUID_OF_TEXT).isEmpty(),
+                "a constraint refusal of the text written");
+    }
+
     // The wrapper.
 
     private static Case accepted(Map<String, Object> options, String input) {
@@ -298,8 +322,8 @@ class HubRunnerTest {
                 .size());
         assertEquals(built + 10, HubWrites.required(value(IETF, "0123456789ab4def8123456789abcdef", TEXT, null))
                 .size());
-        assertEquals(built + text + octets + 3 + 8 + 10 + 7, HubWrites.required(accepted(null, TEXT)).size());
-        assertEquals(built + text + octets + 3 + 8 + 10, HubWrites.required(accepted(IETF, TEXT)).size());
+        assertEquals(built + text + octets + 3 + 8 + 10 + 1 + 7 + 1, HubWrites.required(accepted(null, TEXT)).size());
+        assertEquals(built + text + octets + 3 + 8 + 10 + 1, HubWrites.required(accepted(IETF, TEXT)).size());
         Map<String, Object> ncs = Map.of("variants", List.of("NCS_COMPATIBLE"));
         assertEquals(built + text + octets + 3 + 1 + 10, HubWrites.required(refused(ncs, TEXT,
                 new Refusal(null, null, "variants", false))).size());

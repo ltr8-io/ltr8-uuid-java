@@ -57,8 +57,10 @@ import org.junit.jupiter.api.TestFactory;
  * each, through the library's refusal and a caller's, writes an accepted case's value read, a {@code value}, and the
  * value a text refused for an option reads again with none, and gives the case's one answer: the text, or the refusal
  * of the case's constraint with nothing appended or written ({@link HubWrites}). The plain writes,
- * {@code UUID.toString} and {@link UuidFormat#STANDARD}'s, are asked of a case of no options alone. Each text is
- * written through the write of a text, which appends it as given or refuses as its read does.
+ * {@code UUID.toString} and {@link UuidFormat#STANDARD}'s, are asked of a case of no options alone. An accepted case's
+ * {@code written} is read back by the format of its options, and by {@link UuidFormat#STANDARD} where it has none, as
+ * the value read. Each text is written through the write of a text, which appends it as given or refuses as its read
+ * does.
  */
 class HubVectorsTest {
 
@@ -195,8 +197,9 @@ class HubVectorsTest {
 
     /**
      * The case through a format of its options: built and refused as the case says; a {@code value} written; a text
-     * read by every read, its value read given to every function over it and written, and the text written as given;
-     * and a text refused for an option read again with none, and that value written under the options.
+     * read by every read, its value read given to every function over it and written, {@code written} read back, and
+     * the text written as given; and a text refused for an option read again with none, and that value written under
+     * the options.
      */
     static void judge(Case c, Judgement j, List<UUID> accepted) {
         UuidFormat format = built(c, j);
@@ -230,8 +233,10 @@ class HubVectorsTest {
             values(j, (Map<?, ?>) c.accepted(), uuid);
             accepted.add(uuid);
             writes(j, "written", c, uuid, Answer.written(c.written()));
+            readBack(j, "written: read back", builder(c).build(), c.written(), uuid);
             if (c.options() == null) {
                 plain(j, uuid, Answer.written(c.written()));
+                readBack(j, "plain: read back", UuidFormat.STANDARD, c.written(), uuid);
             }
         } else if (c.refused().constraint() != null) {
             again(c, j);
@@ -341,6 +346,21 @@ class HubVectorsTest {
         p.octets("STANDARD.write(byte[], int, long, long)", d -> f.write(d, HubWrites.AT, most, least));
         p.check("STANDARD.isWritable(UUID)", f.isWritable(uuid));
         p.check("STANDARD.isWritable(long, long)", f.isWritable(most, least));
+    }
+
+    /**
+     * The read back of {@code written} by a format that writes it: the value read is {@code uuid}, the case's read. The
+     * text written is not always a text the case reads, as the lower case of a text in upper case.
+     */
+    static void readBack(Judgement j, String name, UuidFormat format, String written, UUID uuid) {
+        String difference;
+        try {
+            UUID back = format.readUuid(written);
+            difference = back.equals(uuid) ? null : HubSuite.differs(name, spelled(uuid), spelled(back));
+        } catch (RuntimeException e) {
+            difference = name + " raised " + e + ", expected the UUID " + spelled(uuid);
+        }
+        j.compared(name, difference);
     }
 
     /**
