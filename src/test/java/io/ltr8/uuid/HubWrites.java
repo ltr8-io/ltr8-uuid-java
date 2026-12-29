@@ -389,7 +389,8 @@ final class HubWrites {
     /**
      * Every question the contract asks of a case of this shape, named as the runner tells it to the judgement: the
      * build, the reads of its text and of its octets, the functions over the value read, the writes of the value read
-     * or stated or read again, with the plain ones where it holds no options, and the write of its text.
+     * or stated or read again, with the plain ones where it holds no options, the read back of an accepted case's
+     * {@code written} by each format that writes it, and the write of its text.
      */
     static List<String> required(Case c) {
         Shape shape = shape(c);
@@ -418,8 +419,10 @@ final class HubWrites {
         if (shape == Shape.ACCEPTED) {
             VALUES.forEach(n -> names.add("value read: " + n));
             WRITES.forEach(n -> names.add("written: " + n));
+            names.add("written: read back");
             if (c.options() == null) {
                 PLAIN.forEach(n -> names.add("plain: " + n));
+                names.add("plain: read back");
             }
         } else if (shape == Shape.CONSTRAINT) {
             names.add("again: read with no option");

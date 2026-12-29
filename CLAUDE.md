@@ -311,11 +311,12 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - Every case of the hub's suite runs through `UuidFormat`'s reads and writes (`HubVectorsTest`): a `value`, the value
   read and the value a text refused for an option reads again with none, each through every write and check of the
   format of the case's options, with the library's refusal and a caller's, and the plain writes, `UUID.toString` and
-  `UuidFormat.STANDARD`'s, of a case of no options alone; each text through every read, a read of the text held to
-  the text as given; and the options each format built answers. Every question a case's shape asks is told to its
-  judgement by name, and a question left out is the reader's fault (`HubRunnerTest`). Its write appends
-  the text its read gives back as the same value, and refuses what that read would refuse, appending nothing then
-  (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
+  `UuidFormat.STANDARD`'s, of a case of no options alone; an accepted case's `written` read back as the value read,
+  by the format of its options and by `UuidFormat.STANDARD` where it has none; each text through every read, a read
+  of the text held to the text as given; and the options each format built answers. Every question a case's shape
+  asks is told to its judgement by name, and a question left out is the reader's fault (`HubRunnerTest`). Its write
+  appends the text its read gives back as the same value, and refuses what that read would refuse, appending nothing
+  then (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
   `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
   and a caller outside the package binds a field's type to exact method handles on it by signature
   (`tie.TsonTieTest`).
