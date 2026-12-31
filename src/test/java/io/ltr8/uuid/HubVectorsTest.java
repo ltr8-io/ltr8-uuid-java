@@ -102,7 +102,7 @@ class HubVectorsTest {
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    static final Counts COUNTS = new Counts(5042, Map.of());
+    static final Counts COUNTS = new Counts(5061, Map.of());
 
     /**
      * The cases of each shape in the suite at {@code SUITE_PIN}, which the per-case wrapper counts as it judges them:
@@ -110,7 +110,7 @@ class HubVectorsTest {
      * pin, as {@link #COUNTS} does.
      */
     static final Map<Shape, Integer> SHAPES = Map.of(Shape.OPTIONS, 12, Shape.VALUE, 552, Shape.ACCEPTED, 1514,
-            Shape.CONSTRAINT, 210, Shape.REASON, 2754);
+            Shape.CONSTRAINT, 210, Shape.REASON, 2773);
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
