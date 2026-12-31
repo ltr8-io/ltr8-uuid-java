@@ -19,8 +19,7 @@ package io.ltr8.uuid;
  * A refusal of a read or a write of a {@link UuidFormat}, by its default refusals: {@link UuidSyntaxException} for text
  * that is not of the format's form, and {@link UuidConstraintException} for a UUID a format's options refuse. These two
  * are every kind there is, so a caller catches this one type and switches over it with no {@code default}, the compiler
- * checking that every kind is matched; or catches {@link IllegalArgumentException}, which this extends. Its name is the
- * one released, a parse's, kept so that a caller's {@code catch} still compiles.
+ * checking that every kind is matched; or catches {@link IllegalArgumentException}, which this extends.
  *
  * <pre>{@code
  * try {
@@ -34,7 +33,7 @@ package io.ltr8.uuid;
  * }</pre>
  *
  * <p>A minor version may add a kind, a new permitted subtype, and that is a change a caller sees: it breaks a switch
- * with no {@code default}, which no longer compiles until the kind is matched.
+ * with no {@code default}, which then does not compile until the kind is matched.
  *
  * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */

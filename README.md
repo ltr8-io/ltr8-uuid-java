@@ -116,10 +116,10 @@ The value is the same `UUID` whatever form it was read from, and its own text, `
 hyphenated form in lower case. A form is of the text alone: the 16 octets are RFC 9562's under every form, the most
 significant first, and a braced text does not make them the little-endian fields of MS-DTYP's GUID packet.
 
-Every refusal of a read is a `UuidParserException`, a sealed class that permits `UuidSyntaxException`, for text not
-of the form, and `UuidConstraintException`, for a UUID a format's options refuse. A caller catches the one type and
-switches over it with no `default`, and the compiler checks that every kind is matched; or catches
-`IllegalArgumentException`, which it extends. The name `UuidParserException` is the one released, and is kept:
+Every refusal of a read or a write, by the library's own refusals, is a `UuidParserException`, a sealed class that
+permits `UuidSyntaxException`, for text not of the form, and `UuidConstraintException`, for a UUID a format's options
+refuse. A caller catches the one type and switches over it with no `default`, and the compiler checks that every kind
+is matched; or catches `IllegalArgumentException`, which it extends:
 
 ```java
 try {
@@ -147,8 +147,9 @@ Microsoft's mixed-endian GUID order, which reverses the octets of each of the fi
 takes the options `form`, `variants` and `versions`, and two refusals, `readRefusal` and `writeRefusal`, each of which
 answers the exception to throw and never a value; the library's own are the default. `UuidFormat.STANDARD` is the
 format of no option set, whose form is `HYPHENATED`; `UuidFormat.COMPACT` and `UuidFormat.BRACED` are the formats of
-those forms and no other option. A format is immutable and not generic, and safe to share between threads where its two
-refusals are, as the library's own are.
+those forms and no other option. Each form has one length, so a format has no option of a length and no default bound:
+`STANDARD` reads every UUID in RFC 9562's text, and nothing else. A format is immutable and not generic, and safe to
+share between threads where its two refusals are, as the library's own are.
 
 ```java
 UuidFormat v7 = UuidFormat.builder().versions(7).build();
@@ -187,8 +188,9 @@ the caller's `UuidValue` makes of the two halves, given at the read and called o
 never for a text refused. A value function may not answer null: every read through it, `readValue` and
 `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`.
 Each read takes a whole `CharSequence`, a range `(text, from, to)` of one, or a range of the octets of a `byte[]`, and
-has a `tryRead` beside it that answers empty in place of refusing. `isValid` is true exactly where the read would
-answer. Neither the quiet forms nor `isValid` call a refusal or make an exception.
+has a `tryRead` beside it that answers empty in place of refusing: `tryReadUuid`, `tryReadString` and `tryReadValue`.
+`isValid` is true exactly where the read would answer. Neither the quiet forms nor `isValid` call a refusal or make
+an exception.
 
 A write appends the text that the same format's read gives back as the same value: its form in lower case, which under
 `HYPHENATED` is what `UUID.toString()` writes. It refuses a UUID the options refuse, through the `WriteRefusal`, and
@@ -232,7 +234,7 @@ UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE).versions(4, 16).valida
 
 The two refusals are interfaces nested in the format, `UuidFormat.ReadRefusal` and `UuidFormat.WriteRefusal`, so that
 a class that implements the refusals of two ltr8 libraries imports both; the rest of this section names them short.
-`UuidOptionRefusal`, the builder's, is the library's own name and stays where it is.
+`UuidOptionRefusal` is not nested: it is the builder's, handed to `validate`, and no read or write calls it.
 
 Each refusal is handed the text of what was read or written first, then the format that refused, so that one
 refusal given to several formats reads their form and options back, then why. It is handed no value: a UUID's text is
@@ -327,38 +329,6 @@ two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
 constraint, keeps a default arm. A new kind of refusal, a new subtype of `UuidParserException`, is a change a caller
 sees: it breaks a switch over `UuidParserException` with no `default`.
-
-## What was removed
-
-The format replaces the parser, and every static function of `Uuids` that was a call on `UuidFormat.STANDARD`. Each
-removed member, and what a caller writes in its place:
-
-| Removed | In its place |
-|---|---|
-| `Uuids.parse(CharSequence)`, `(CharSequence, int, int)`, `(byte[], int, int)` | `UuidFormat.STANDARD.readUuid` of the same arguments |
-| `Uuids.tryParse` of the same three | `UuidFormat.STANDARD.tryReadUuid` |
-| `Uuids.isValid` of the same three | `UuidFormat.STANDARD.isValid` |
-| `Uuids.writeText(long most, long least, byte[], int offset)` | `UuidFormat.STANDARD.write(byte[], offset, most, least)` |
-| `Uuids.writeText(long most, long least, StringBuilder)` | `UuidFormat.STANDARD.write(StringBuilder, most, least)` |
-| `Uuids.parser()`, a `UuidParser.Builder<UUID>` | `UuidFormat.builder()`, a `UuidFormat.Builder` |
-| `UuidParser<T>` | `UuidFormat`, which is not generic |
-| `UuidParser.ANY` | `UuidFormat.STANDARD` |
-| `UuidParser.Builder.variants`, `versions(long...)`, `validate`, `build` | the same on `UuidFormat.Builder` |
-| `UuidParser.Builder.versions(Collection<Integer>)` | `UuidFormat.Builder.versions(Collection<Long>)`, or `versions(long...)` |
-| `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
-| `UuidParser.parse` of the three inputs | `readUuid`, or `readValue(…, value)` for a value of the caller's |
-| `UuidParser.tryParse` of the three inputs | `tryReadUuid`, or `tryReadValue(…, value)` |
-| `UuidParser.isValid` | `UuidFormat.isValid` |
-| `UuidParser.violation(UUID)`, an `Optional<Constraint>` | `UuidFormat.isWritable(UUID)`, a `boolean`; a caller who wants the constraint writes, and its `WriteRefusal` is handed it |
-| `UuidParser.variants()`, a `List<UuidVariant>`, empty where unset | `UuidFormat.variants()`, an `Optional<List<UuidVariant>>`, empty where unset |
-| `UuidParser.versions()`, a `List<Integer>`, empty where unset | `UuidFormat.versions()`, an `Optional<List<Long>>`, empty where unset |
-| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `UuidFormat.ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides; `constraint` is handed the text and not the halves |
-| `UuidRefusal.throwing()` | `UuidFormat.ReadRefusal.throwing()` |
-| `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `UuidFormat.ReadRefusal` is a class of the caller's with both methods |
-
-A refusal of the parser that answered a value in place of throwing has no equal: a format's read answers a value or
-throws. A caller that wants a value for a refused text calls `tryReadValue` and supplies it, or catches what its
-`ReadRefusal` answers.
 
 ## Conformance to RFC 9562
 
@@ -495,10 +465,11 @@ to the scan of one character at a time, which alone names a refusal's reason and
 it takes a `String` alone, it builds a `UUID` a caller's value function may not want, and off its own fast path it is
 lenient, taking `+1234567-89ab-cdef-0123-456789abcdef`, so its answer is not this grammar's.
 
-Nanoseconds a call, median of 14 timed runs over two JVMs, cycling through 1,024 distinct version-4 texts, JDK 25.0.2,
-Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one. These were measured of 1.0.0's
-`Uuids` and `UuidParser`, whose reading and writing the format's methods named here do in the same steps; the format
-itself has not been timed:
+The table is of `4a77bee`, the library's import into this repository, before 1.0.0, and no figure in it is of a
+format: it timed that build's `Uuids` and `UuidParser`, since removed, and each row names the format's call in the
+place of the call timed. No benchmark is kept in this repository. Nanoseconds a call, median of 14 timed runs over two
+JVMs, cycling through 1,024 distinct version-4 texts, JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's own call
+beside each where it has one:
 
 | | ns | The JDK's |
 |---|---|---|
@@ -514,8 +485,9 @@ The JDK writes a `UUID`'s text into a `String` of its own faster than a `StringB
 so `append(uuid.toString())` is quicker where a `String` and the `UUID` it is written from are allocations the
 caller can afford.
 
-Timed the same way of the format, on JDK 25.0.2, a read or a write of `COMPACT` or of `BRACED` takes from as long as
-the same call of `HYPHENATED` to 7 ns longer, and a call of `HYPHENATED` as long as it did before the forms.
+The pull request that added the forms, ltr8-io/ltr8-uuid-java#28, timed the format at `3e90630` on JDK 25.0.2, by a
+harness it did not keep: a read or a write of `COMPACT` or of `BRACED` took from as long as the same call of
+`HYPHENATED` to 7 ns longer, and a call of `HYPHENATED` as long as at `1a94432`, before the forms.
 
 ## What is not covered
 

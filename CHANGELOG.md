@@ -5,7 +5,7 @@ this port's own.
 
 ## Unreleased
 
-An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes for a caller of 1.0.0:
+What changes for a caller of 1.0.0 (ltr8-io/ltr8-io-standards#99):
 
 - Added: `UuidFormat`, which reads RFC 9562's text and writes it under one set of options. `UuidFormat.STANDARD` is
   the format of none, and `UuidFormat.builder()` takes `variants`, `versions`, a `readRefusal` and a `writeRefusal`,
@@ -38,7 +38,7 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
     own text, `UUID.toString()`, are the same whatever form a UUID was read from.
 - Removed: `UuidParser`, with `UuidParser.ANY` and `UuidParser.Builder`; `UuidRefusal`, with `of`, `throwing`,
   `SyntaxFunction` and `ConstraintFunction`; and the functions of `Uuids` that read or wrote the text: `parse`,
-  `tryParse` and `isValid` of each input, both `writeText` and `parser()`. The README's "What was removed" names
+  `tryParse` and `isValid` of each input, both `writeText` and `parser()`. The table at the end of this section names
   what replaces each.
 - What a caller changes:
   - `Uuids.parse`, `tryParse` and `isValid`, and `UuidParser.ANY`'s, are `UuidFormat.STANDARD`'s `readUuid`,
@@ -60,6 +60,31 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
 - Kept: `UuidParserException`, its name, and its two kinds with their reasons and indexes; `UuidOptionRefusal`,
   `UuidValue`, `UuidVariant`, and the other functions of `Uuids`. A constraint refusal's message says "the format
   admits" where it said "the parser admits"; the message is not part of the contract.
+
+Each removed member, and what a caller writes in its place:
+
+| Removed | In its place |
+|---|---|
+| `Uuids.parse(CharSequence)`, `(CharSequence, int, int)`, `(byte[], int, int)` | `UuidFormat.STANDARD.readUuid` of the same arguments |
+| `Uuids.tryParse` of the same three | `UuidFormat.STANDARD.tryReadUuid` |
+| `Uuids.isValid` of the same three | `UuidFormat.STANDARD.isValid` |
+| `Uuids.writeText(long most, long least, byte[], int offset)` | `UuidFormat.STANDARD.write(byte[], offset, most, least)` |
+| `Uuids.writeText(long most, long least, StringBuilder)` | `UuidFormat.STANDARD.write(StringBuilder, most, least)` |
+| `Uuids.parser()`, a `UuidParser.Builder<UUID>` | `UuidFormat.builder()`, a `UuidFormat.Builder` |
+| `UuidParser<T>` | `UuidFormat`, which is not generic |
+| `UuidParser.ANY` | `UuidFormat.STANDARD` |
+| `UuidParser.Builder.variants`, `versions(long...)`, `validate`, `build` | the same on `UuidFormat.Builder` |
+| `UuidParser.Builder.versions(Collection<Integer>)` | `UuidFormat.Builder.versions(Collection<Long>)`, or `versions(long...)` |
+| `UuidParser.Builder.reading(UuidValue<U>, UuidRefusal<U>)` | `UuidFormat.Builder.readRefusal(UuidFormat.ReadRefusal)`, and the `UuidValue` given at the read, `readValue(text, value)` |
+| `UuidParser.parse` of the three inputs | `readUuid`, or `readValue(…, value)` for a value of the caller's |
+| `UuidParser.tryParse` of the three inputs | `tryReadUuid`, or `tryReadValue(…, value)` |
+| `UuidParser.isValid` | `UuidFormat.isValid` |
+| `UuidParser.violation(UUID)`, an `Optional<Constraint>` | `UuidFormat.isWritable(UUID)`, a `boolean`; a caller who wants the constraint writes, and its `WriteRefusal` is handed it |
+| `UuidParser.variants()`, a `List<UuidVariant>`, empty where unset | `UuidFormat.variants()`, an `Optional<List<UuidVariant>>`, empty where unset |
+| `UuidParser.versions()`, a `List<Integer>`, empty where unset | `UuidFormat.versions()`, an `Optional<List<Long>>`, empty where unset |
+| `UuidRefusal<T>`, whose `syntax` and `constraint` answer a value | `UuidFormat.ReadRefusal`, whose `syntax` and `constraint` answer the exception to throw, and are handed the format besides; `constraint` is handed the text and not the halves |
+| `UuidRefusal.throwing()` | `UuidFormat.ReadRefusal.throwing()` |
+| `UuidRefusal.of(SyntaxFunction, ConstraintFunction)`, `UuidRefusal.SyntaxFunction`, `UuidRefusal.ConstraintFunction` | none: a `UuidFormat.ReadRefusal` is a class of the caller's with both methods |
 
 ## 1.0.0 - 2026-12-17
 
