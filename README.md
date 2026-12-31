@@ -506,7 +506,7 @@ harness it did not keep: a read or a write of `COMPACT` or of `BRACED` took from
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew parseAllocation        # what each read and write allocates, in the interpreter; `test` runs it too
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-uuid:1.0.1-SNAPSHOT in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-uuid:1.1.0 in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
