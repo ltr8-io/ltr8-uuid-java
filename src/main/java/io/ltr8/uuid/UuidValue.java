@@ -37,8 +37,7 @@ public interface UuidValue<T> {
      * The value of the UUID whose most significant 64 bits are {@code most} and least significant {@code least}, as
      * {@link java.util.UUID#UUID(long, long)} takes them. What it returns is the read's result. A value function may
      * not answer null: every read through it, {@code readValue} and {@code tryReadValue} alike, throws a
-     * {@link NullPointerException} whose message is {@code the value function answered null}, so an empty
-     * {@code tryReadValue} always means a refusal.
+     * {@link NullPointerException} whose message is {@code the value function answered null}.
      */
     T of(long most, long least);
 }

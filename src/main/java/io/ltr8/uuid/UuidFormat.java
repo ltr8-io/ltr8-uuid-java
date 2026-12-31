@@ -232,7 +232,7 @@ public final class UuidFormat {
      * it. The options are judged before {@code value} is called, once, so a refused UUID is never made; what it returns
      * is the read's, and what it throws goes to the caller. A value function may not answer null: every read through
      * it, {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
-     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -259,7 +259,7 @@ public final class UuidFormat {
      * What {@link #readValue(CharSequence, int, int, UuidValue)} would answer, or empty where it would refuse the
      * text. The refusal is not called. A value function may not answer null: every read through it, {@code readValue}
      * and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is {@code the value function
-     * answered null}, so an empty {@code tryReadValue} always means a refusal.
+     * answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null, with the

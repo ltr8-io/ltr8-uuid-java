@@ -276,8 +276,7 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   UUID for every form, every variant and every value of the four bits, a version listed of another variant among
   them; `HubVectorsTest`, over the suite, for every write of a value).
 - A value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a
-  `NullPointerException` whose message is `the value function answered null`, so an empty `tryReadValue` always
-  means a refusal (`CallerFunctionsTest`
+  `NullPointerException` whose message is `the value function answered null` (`CallerFunctionsTest`
   `aValueFunctionReturningNullIsANullPointerExceptionToEveryReadAndNeverARefusal`).
 - A value a format reads is one that format writes, and `isWritable` is true exactly where a write succeeds
   (`FormatTest.everyValueAReadAnswersIsOneTheSameFormatWrites`, `HubVectorsTest`). An accessor answers the option as
