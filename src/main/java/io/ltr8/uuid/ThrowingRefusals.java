@@ -33,7 +33,7 @@ final class ThrowingRefusals {
         public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
                 int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
-                    ? UuidFormat.codePoints(text, from, to) : 0, format.form(), index - from);
+                    ? UuidFormat.codePoints(text, from, to) : 0, form(format), index - from);
         }
 
         @Override
@@ -48,7 +48,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
-                    ? CodePoints.length(text, 0, text.length()) : 0, format.form(), index);
+                    ? CodePoints.length(text, 0, text.length()) : 0, form(format), index);
         }
 
         @Override
@@ -59,5 +59,13 @@ final class ThrowingRefusals {
     };
 
     private ThrowingRefusals() {
+    }
+
+    /**
+     * The form of a refusal's message: the format's, or {@link UuidFormat.Form#HYPHENATED} where a caller hands no
+     * format, as the message was before there were forms.
+     */
+    private static UuidFormat.Form form(UuidFormat format) {
+        return format == null ? UuidFormat.Form.HYPHENATED : format.form();
     }
 }

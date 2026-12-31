@@ -219,6 +219,118 @@ class FormTest {
         return assertThrows(UuidSyntaxException.class, () -> format.readUuid(text)).getMessage();
     }
 
+    /**
+     * The refusal a format throws by default, called by a caller with no format: it answers as of the hyphenated
+     * form, the messages {@code main} gave before there were forms, and throws nothing of its own.
+     */
+    @Test
+    void theThrowingRefusalsTakeNoFormatAsTheHyphenated() {
+        String text = TEXTS.get(Form.HYPHENATED);
+        for (Reason reason : Reason.values()) {
+            for (int index : new int[] {8, 13, 18, 23, 3, -1}) {
+                String expected = hyphenated(reason, index, 36);
+                UuidSyntaxException read = (UuidSyntaxException) ReadRefusal.throwing().syntax(text, 0, 36, null,
+                        reason, index);
+                assertEquals(List.of(reason, index, expected), List.of(read.reason(), read.index(),
+                        read.getMessage()), "read " + reason + " at " + index);
+                UuidSyntaxException written = (UuidSyntaxException) WriteRefusal.throwing().syntax(text, null, reason,
+                        index);
+                assertEquals(List.of(reason, index, expected), List.of(written.reason(), written.index(),
+                        written.getMessage()), "write " + reason + " at " + index);
+            }
+        }
+        assertEquals("expected 36 characters, found 35", ReadRefusal.throwing().syntax(text, 1, 36, null,
+                Reason.LENGTH, 36).getMessage());
+        assertTrue(ReadRefusal.throwing().constraint(text, 0, 36, null, Constraint.VERSIONS, UuidVariant.IETF, 1)
+                instanceof UuidConstraintException);
+        assertTrue(WriteRefusal.throwing().constraint(text, null, Constraint.VARIANTS, UuidVariant.IETF, 1)
+                instanceof UuidConstraintException);
+    }
+
+    /**
+     * A {@link Reason#SEPARATOR} a caller builds at a place where the form holds no character of its own, a digit's
+     * place or no place, says the hyphen, as the message did before there were forms; and of the hyphenated form every
+     * message is the one {@code main} gave, byte for byte.
+     */
+    @Test
+    void aSeparatorWhereTheFormHoldsNoCharacterSaysTheHyphen() {
+        for (Form form : Form.values()) {
+            UuidFormat format = of(form);
+            String text = TEXTS.get(form);
+            for (int index : new int[] {3, 1, 31, -1}) {
+                assertEquals("expected '-' at index " + index, ReadRefusal.throwing().syntax(text, 0, text.length(),
+                        format, Reason.SEPARATOR, index).getMessage(), form + " read at " + index);
+                assertEquals("expected '-' at index " + index, WriteRefusal.throwing().syntax(text, format,
+                        Reason.SEPARATOR, index).getMessage(), form + " write at " + index);
+            }
+            String buffer = "ab" + text;
+            assertEquals("expected '-' at index -1", ReadRefusal.throwing().syntax(buffer, 2, buffer.length(),
+                    format, Reason.SEPARATOR, -1).getMessage(), form + " ranged at -1");
+        }
+        String text = TEXTS.get(Form.HYPHENATED);
+        for (Reason reason : Reason.values()) {
+            for (int index = -1; index <= 37; index++) {
+                String expected = hyphenated(reason, index, 35);
+                assertEquals(expected, ReadRefusal.throwing().syntax(text.substring(1), 0, 35, UuidFormat.STANDARD,
+                        reason, index).getMessage(), "read " + reason + " at " + index);
+                assertEquals(expected, WriteRefusal.throwing().syntax(text.substring(1), UuidFormat.STANDARD, reason,
+                        index).getMessage(), "write " + reason + " at " + index);
+            }
+        }
+    }
+
+    /** The message {@code main} gave for {@code reason} at {@code index} of a text of {@code length} code points. */
+    private static String hyphenated(Reason reason, int index, int length) {
+        return switch (reason) {
+            case SEPARATOR -> "expected '-' at index " + index;
+            case DIGIT -> "expected a hexadecimal digit at index " + index;
+            case LENGTH -> "expected 36 characters, found " + length;
+        };
+    }
+
+    /**
+     * A text of the compact or the braced form in octets, of a UUID the variant or the version options refuse, is
+     * refused for that constraint by every read and answered as refused by every quiet read, and a caller's refusal is
+     * handed the octets, the range, the format and why.
+     */
+    @Test
+    void octetsOfTheOtherFormsAreRefusedForTheirConstraints() {
+        for (Form form : new Form[] {Form.COMPACT, Form.BRACED}) {
+            byte[] octets = ("id=" + TEXTS.get(form) + ";").getBytes(StandardCharsets.US_ASCII);
+            int from = 3;
+            int to = 3 + TEXTS.get(form).length();
+            Map<Constraint, UuidFormat.Builder> refusing = Map.of(
+                    Constraint.VERSIONS, UuidFormat.builder().form(form).versions(4, 7),
+                    Constraint.VARIANTS, UuidFormat.builder().form(form).variants(UuidVariant.NCS_COMPATIBLE));
+            for (Map.Entry<Constraint, UuidFormat.Builder> entry : refusing.entrySet()) {
+                Constraint constraint = entry.getKey();
+                UuidFormat format = entry.getValue().build();
+                String what = form + " " + constraint;
+                assertEquals(constraint, assertThrows(UuidConstraintException.class,
+                        () -> format.readUuid(octets, from, to), what).constraint());
+                assertEquals(constraint, assertThrows(UuidConstraintException.class,
+                        () -> format.readValue(octets, from, to, UUID::new), what).constraint());
+                assertEquals(constraint, assertThrows(UuidConstraintException.class,
+                        () -> format.readString(octets, from, to), what).constraint());
+                assertEquals(Optional.empty(), format.tryReadUuid(octets, from, to), what);
+                assertEquals(Optional.empty(), format.tryReadValue(octets, from, to, UUID::new), what);
+                assertEquals(Optional.empty(), format.tryReadString(octets, from, to), what);
+                assertFalse(format.isValid(octets, from, to), what);
+                Handed handed = new Handed();
+                UuidFormat handing = entry.getValue().readRefusal(handed).build();
+                assertSame(Handed.ANSWER, assertThrows(RuntimeException.class,
+                        () -> handing.readUuid(octets, from, to)), what);
+                assertEquals(new String(octets, StandardCharsets.US_ASCII), handed.text.toString(), what);
+                assertEquals(List.of(from, to), List.of(handed.from, handed.to), what);
+                assertSame(handing, handed.format, what);
+                assertEquals("constraint " + constraint + " IETF 1", handed.why, what);
+                UuidFormat admitting = UuidFormat.builder().form(form).versions(1).variants(UuidVariant.IETF).build();
+                assertEquals(RFC, admitting.readUuid(octets, from, to), form + " admitted");
+                assertTrue(admitting.isValid(octets, from, to), form + " admitted");
+            }
+        }
+    }
+
     /** A ranged read counts its index from the start of the buffer, a brace included, of characters and of octets. */
     @Test
     void aRangedReadIndexesTheBufferUnderEachForm() {

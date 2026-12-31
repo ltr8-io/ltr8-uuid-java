@@ -86,9 +86,18 @@ public final class UuidSyntaxException extends UuidParserException {
         return index;
     }
 
+    /**
+     * The character the form holds at {@code at}, or the hyphen where it holds none of its own there, as the message
+     * of a refusal a caller builds for a digit's place or no place said before there were forms.
+     */
+    private static char separator(UuidFormat.Form form, int at) {
+        char own = UuidFormat.place(form, at);
+        return own == 0 ? '-' : own;
+    }
+
     private static String message(Reason reason, int index, int length, UuidFormat.Form form, int at) {
         return switch (reason) {
-            case SEPARATOR -> "expected '" + UuidFormat.place(form, at) + "' at index " + index;
+            case SEPARATOR -> "expected '" + separator(form, at) + "' at index " + index;
             case DIGIT -> "expected a hexadecimal digit at index " + index;
             case LENGTH -> "expected " + form.length + " characters, found " + length;
         };

@@ -1032,6 +1032,11 @@ public final class UuidFormat {
         /**
          * The refusal a format reads with where it is given none: a {@link UuidSyntaxException} for text not of the form
          * and a {@link UuidConstraintException} for a UUID the options refuse, each holding nothing of the text.
+         *
+         * <p>Called by a caller with what no format hands it, it answers as of {@link Form#HYPHENATED} where
+         * {@code format} is null, and a {@link Reason#SEPARATOR} at an index where the form holds no character of its
+         * own, a digit's place or a negative one, says {@code expected '-' at index} and the index. It throws nothing
+         * of its own.
          */
         static ReadRefusal throwing() {
             return ThrowingRefusals.READ;
@@ -1085,6 +1090,10 @@ public final class UuidFormat {
         /**
          * The refusal a format writes with where it is given none: a {@link UuidSyntaxException} or a
          * {@link UuidConstraintException}, holding nothing of the value or the text.
+         *
+         * <p>Called by a caller with what no format hands it, it answers as {@link ReadRefusal#throwing()} does: as of
+         * {@link Form#HYPHENATED} where {@code format} is null, and {@code expected '-' at index} and the index for a
+         * {@link Reason#SEPARATOR} where the form holds no character of its own.
          */
         static WriteRefusal throwing() {
             return ThrowingRefusals.WRITE;
