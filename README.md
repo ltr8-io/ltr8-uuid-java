@@ -184,8 +184,9 @@ is of its form: each read, quiet form and check, and each write, of a `UUID`, of
 
 Each read is named for what it answers: `readUuid`, a `UUID`; `readString`, the text as given; and `readValue`, what
 the caller's `UuidValue` makes of the two halves, given at the read and called once, after the options are judged, and
-never for a text refused. A value function may not return null: every read through it, `tryReadValue` too, throws a
-`NullPointerException` then, so that no read answers null and a null is never taken for a refusal.
+never for a text refused. A value function may not answer null: every read through it, `readValue` and
+`tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`, so an empty
+`tryReadValue` always means a refusal.
 Each read takes a whole `CharSequence`, a range `(text, from, to)` of one, or a range of the octets of a `byte[]`, and
 has a `tryRead` beside it that answers empty in place of refusing. `isValid` is true exactly where the read would
 answer. Neither the quiet forms nor `isValid` call a refusal or make an exception.

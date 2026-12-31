@@ -252,10 +252,32 @@ class CallerFunctionsTest {
                 () -> format.readValue("{" + V4 + "}", 1, 37, nothing), () -> format.readValue(octets, 1, 37, nothing),
                 () -> format.tryReadValue(V4, nothing), () -> format.tryReadValue("{" + V4 + "}", 1, 37, nothing),
                 () -> format.tryReadValue(octets, 1, 37, nothing))) {
-            assertEquals("value returned null", assertThrows(NullPointerException.class, read::get).getMessage());
+            assertEquals("the value function answered null",
+                    assertThrows(NullPointerException.class, read::get).getMessage());
         }
         assertTrue(format.isValid(V4));
         assertEquals(Optional.empty(), format.tryReadValue("x", nothing), "a refused text calls no value function");
+    }
+
+    /** Each form's format, both reads of text and of octets: the same exception and message, and a refusal still empty. */
+    @Test
+    void aValueFunctionReturningNullIsTheSameNullPointerExceptionUnderEveryForm() {
+        UuidValue<UUID> nothing = (most, least) -> null;
+        for (UuidFormat.Form form : UuidFormat.Form.values()) {
+            UuidFormat format = UuidFormat.builder().form(form).readRefusal(NOT_CALLED_REFUSAL).build();
+            StringBuilder written = new StringBuilder();
+            format.write(written, UUID.fromString(V4));
+            String text = written.toString();
+            byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
+            for (Supplier<Object> read : List.<Supplier<Object>>of(() -> format.readValue(text, nothing),
+                    () -> format.tryReadValue(text, nothing), () -> format.readValue(octets, 0, octets.length, nothing),
+                    () -> format.tryReadValue(octets, 0, octets.length, nothing))) {
+                NullPointerException thrown = assertThrows(NullPointerException.class, read::get, form.name());
+                assertEquals("the value function answered null", thrown.getMessage(), form.name());
+            }
+            assertEquals(Optional.empty(), format.tryReadValue(text + "0", nothing), form.name());
+            assertEquals(Optional.empty(), format.tryReadValue(octets, 1, octets.length, nothing), form.name());
+        }
     }
 
     /** What a refusal answers is what the read throws, the same instance, whatever the read was given to answer. */

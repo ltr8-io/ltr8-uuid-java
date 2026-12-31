@@ -464,9 +464,9 @@ class FormatTest {
         assertThrows(UuidConstraintException.class, () -> format.readValue(V7, counted));
         assertThrows(UuidSyntaxException.class, () -> format.readValue(V4 + " ", counted));
         assertEquals(1, calls[0], "a refused UUID is never made");
-        assertEquals("value returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.readValue(V4, (most, least) -> null)).getMessage());
-        assertEquals("value returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.tryReadValue(V4, (most, least) -> null)).getMessage());
         assertEquals(Optional.of(Uuids.NIL), UuidFormat.STANDARD.tryReadValue(V4, (most, least) -> Uuids.NIL));
         assertThrows(NullPointerException.class, () -> format.readValue(V4, null));

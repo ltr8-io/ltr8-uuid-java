@@ -55,7 +55,8 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
     empty list. `versions()` is a list of `Long`, where it was of `Integer`, and the builder's
     `versions(Collection<Integer>)` is `versions(Collection<Long>)`; `versions(long...)` is kept.
   - A value function that returns null makes every read through it throw a `NullPointerException`, `tryReadValue`
-    too, where `parse` returned null and `tryParse` answered empty.
+    too, where `parse` returned null and `tryParse` answered empty. Its message is `the value function answered
+    null`, the same in every Java library of the family (ltr8-io/ltr8-io-standards#118).
 - Kept: `UuidParserException`, its name, and its two kinds with their reasons and indexes; `UuidOptionRefusal`,
   `UuidValue`, `UuidVariant`, and the other functions of `Uuids`. A constraint refusal's message says "the format
   admits" where it said "the parser admits"; the message is not part of the contract.
