@@ -230,12 +230,14 @@ public final class UuidFormat {
     /**
      * What {@code value} makes of the halves of the UUID {@code [from, to)} of {@code text} names, if the options admit
      * it. The options are judged before {@code value} is called, once, so a refused UUID is never made; what it returns
-     * is the read's, and what it throws goes to the caller. It may not return null.
+     * is the read's, and what it throws goes to the caller. A value function may not answer null: every read through
+     * it, {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null, with the
-     *         message {@code "value returned null"}
+     *         message {@code "the value function answered null"}
      */
     @SuppressWarnings("unchecked")
     public <T> T readValue(CharSequence text, int from, int to, UuidValue<T> value) {
@@ -255,11 +257,13 @@ public final class UuidFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, UuidValue)} would answer, or empty where it would refuse the
-     * text. The refusal is not called. A null from {@code value} is thrown, as that read throws it, and never taken for
-     * a refusal.
+     * text. The refusal is not called. A value function may not answer null: every read through it, {@code readValue}
+     * and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is {@code the value function
+     * answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} returns null, with the
+     *         message {@code "the value function answered null"}
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, UuidValue<T> value) {
         return optional(read(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
@@ -661,7 +665,7 @@ public final class UuidFormat {
 
     /** What the value function makes, which is never null, so that no answer of a read is null or taken for a refusal. */
     private static Object made(UuidValue<?> value, long most, long least) {
-        return Objects.requireNonNull(value.of(most, least), "value returned null");
+        return Objects.requireNonNull(value.of(most, least), "the value function answered null");
     }
 
     private Object refused(CharSequence text, int from, int to, Constraint broken, long most, long least, int mode) {
