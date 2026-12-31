@@ -33,7 +33,7 @@ final class ThrowingRefusals {
         public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason,
                 int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
-                    ? UuidFormat.codePoints(text, from, to) : 0);
+                    ? UuidFormat.codePoints(text, from, to) : 0, format.form(), index - from);
         }
 
         @Override
@@ -48,7 +48,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
             return new UuidSyntaxException(reason, index, reason == Reason.LENGTH
-                    ? CodePoints.length(text, 0, text.length()) : 0);
+                    ? CodePoints.length(text, 0, text.length()) : 0, format.form(), index);
         }
 
         @Override

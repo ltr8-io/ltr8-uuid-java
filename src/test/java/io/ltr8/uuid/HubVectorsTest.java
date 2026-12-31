@@ -12,6 +12,7 @@ import io.ltr8.uuid.HubWrites.Judgement;
 import io.ltr8.uuid.HubWrites.Shape;
 import io.ltr8.uuid.HubWrites.Tallies;
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.Form;
 import io.ltr8.uuid.UuidFormat.ReadRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite;
@@ -49,24 +50,48 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The hub's conformance suite, at the commit {@code SUITE_PIN} names, at version 3 of the case format. Every case is
- * judged through each entry point of {@link UuidFormat} made with its options, through each overload of its builder,
- * and with the options it answers: text whole and over a range, as a {@code String} and as a {@code CharBuffer}, its
- * UTF-8 octets over a range of a {@code byte[]}, each raising read through the library's refusal and a caller's, a
- * text read held to the text as given, and every function of {@link Uuids} over the value read. Every write of that
- * format, of a {@code UUID}, of its halves, into a {@code StringBuilder} and into a {@code byte[]}, and the check of
- * each, through the library's refusal and a caller's, writes an accepted case's value read, a {@code value}, and the
- * value a text refused for an option reads again with none, and gives the case's one answer: the text, or the refusal
- * of the case's constraint with nothing appended or written ({@link HubWrites}). The plain writes,
- * {@code UUID.toString} and {@link UuidFormat#STANDARD}'s, are asked of a case of no options alone. An accepted case's
- * {@code written} is read back by the format of its options, and by {@link UuidFormat#STANDARD} where it has none, as
- * the value read. Each text is written through the write of a text, which appends it as given or refuses as its read
- * does.
+ * judged through each entry point of {@link UuidFormat} made with the form of its format ({@link #form}) and its
+ * options, through each overload of its builder, and with the form and options it answers: text whole and over a
+ * range, as a {@code String} and as a {@code CharBuffer}, its UTF-8 octets over a range of a {@code byte[]}, each
+ * raising read through the library's refusal and a caller's, a text read held to the text as given, and every function
+ * of {@link Uuids} over the value read. Every write of that format, of a {@code UUID}, of its halves, into a
+ * {@code StringBuilder} and into a {@code byte[]}, and the check of each, through the library's refusal and a caller's,
+ * writes an accepted case's value read, a {@code value}, and the value a text refused for an option reads again with
+ * none, and gives the case's one answer: the text, or the refusal of the case's constraint with nothing appended or
+ * written ({@link HubWrites}). The plain writes, {@code UUID.toString} and those of the constant of the case's form
+ * ({@link #constant}), are asked of a case of no options alone. An accepted case's {@code written} is read back by the
+ * format of its options, and by that constant where it has none, as the value read. Each text is written through the
+ * write of a text, which appends it as given or refuses as its read does.
  */
 class HubVectorsTest {
 
-    private static final Map<String, Format> FORMATS = Map.of("uuid", new Format(Set.of("variants", "versions"),
-            Map.of("LENGTH", true, "SEPARATOR", true, "DIGIT", true), Set.of("variants", "versions"))
-            .writer(Set.of(), Set.of()));
+    /** The suite's formats, each a form of the one format type, with the same options and reasons. */
+    private static final Map<String, Format> FORMATS = Map.of("uuid", format(), "uuid-compact", format(),
+            "uuid-braced", format());
+
+    private static Format format() {
+        return new Format(Set.of("variants", "versions"), Map.of("LENGTH", true, "SEPARATOR", true, "DIGIT", true),
+                Set.of("variants", "versions")).writer(Set.of(), Set.of());
+    }
+
+    /** The form of the case's format: {@code uuid}'s is the default, and each other names its own. */
+    static Form form(Case c) {
+        return switch (c.format()) {
+            case "uuid" -> Form.HYPHENATED;
+            case "uuid-compact" -> Form.COMPACT;
+            case "uuid-braced" -> Form.BRACED;
+            default -> throw new IllegalArgumentException("no form of the format " + c.format());
+        };
+    }
+
+    /** The constant of the form, the format of it and no other option. */
+    static UuidFormat constant(Form form) {
+        return switch (form) {
+            case HYPHENATED -> UuidFormat.STANDARD;
+            case COMPACT -> UuidFormat.COMPACT;
+            case BRACED -> UuidFormat.BRACED;
+        };
+    }
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "xyz";
@@ -77,15 +102,15 @@ class HubVectorsTest {
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    static final Counts COUNTS = new Counts(1974, Map.of());
+    static final Counts COUNTS = new Counts(5042, Map.of());
 
     /**
      * The cases of each shape in the suite at {@code SUITE_PIN}, which the per-case wrapper counts as it judges them:
      * a run that lost a shape on its way to the judge, or judged a case as another shape, fails. It changes with the
      * pin, as {@link #COUNTS} does.
      */
-    static final Map<Shape, Integer> SHAPES = Map.of(Shape.OPTIONS, 12, Shape.VALUE, 184, Shape.ACCEPTED, 688,
-            Shape.CONSTRAINT, 70, Shape.REASON, 1020);
+    static final Map<Shape, Integer> SHAPES = Map.of(Shape.OPTIONS, 12, Shape.VALUE, 552, Shape.ACCEPTED, 1514,
+            Shape.CONSTRAINT, 210, Shape.REASON, 2754);
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -171,11 +196,16 @@ class HubVectorsTest {
     }
 
     /**
-     * A builder given the case's options: the variants as a collection and the versions as an array, or, where
-     * {@code other}, each through its other overload.
+     * A builder given the case's form and options: the variants as a collection and the versions as an array, or, where
+     * {@code other}, each through its other overload. The form of {@code uuid} is left unset, as its format has no form
+     * given, and given where {@code other}, so that both make the default.
      */
     private static UuidFormat.Builder builder(Case c, boolean other) {
         UuidFormat.Builder builder = UuidFormat.builder();
+        Form form = form(c);
+        if (form != Form.HYPHENATED || other) {
+            builder.form(form);
+        }
         if (c.option("variants") instanceof List<?> names) {
             List<UuidVariant> variants = names.stream().map(n -> UuidVariant.valueOf((String) n)).toList();
             if (other) {
@@ -211,7 +241,7 @@ class HubVectorsTest {
             Answer expected = HubWrites.expected(c.written(), c.refused(), false);
             writes(j, "value", c, uuid, expected);
             if (c.options() == null) {
-                plain(j, uuid, expected);
+                plain(j, form(c), uuid, expected);
             }
             return;
         }
@@ -235,8 +265,8 @@ class HubVectorsTest {
             writes(j, "written", c, uuid, Answer.written(c.written()));
             readBack(j, "written: read back", builder(c).build(), c.written(), uuid);
             if (c.options() == null) {
-                plain(j, uuid, Answer.written(c.written()));
-                readBack(j, "plain: read back", UuidFormat.STANDARD, c.written(), uuid);
+                plain(j, form(c), uuid, Answer.written(c.written()));
+                readBack(j, "plain: read back", constant(form(c)), c.written(), uuid);
             }
         } else if (c.refused().constraint() != null) {
             again(c, j);
@@ -299,6 +329,8 @@ class HubVectorsTest {
                 : HubSuite.differs(name + "variants()", variants, format.variants()));
         j.compared(name + "versions()", versions.equals(format.versions()) ? null
                 : HubSuite.differs(name + "versions()", versions, format.versions()));
+        j.compared(name + "form()", form(c) == format.form() ? null
+                : HubSuite.differs(name + "form()", form(c), format.form()));
     }
 
     /**
@@ -310,7 +342,7 @@ class HubVectorsTest {
         long most = uuid.getMostSignificantBits();
         long least = uuid.getLeastSignificantBits();
         UuidFormat thrown = builder(c).build();
-        UuidFormat answering = builder(c).writeRefusal(new Answering(spelled(uuid), uuid)).build();
+        UuidFormat answering = builder(c).writeRefusal(new Answering(spelled(uuid, form(c)), uuid, form(c))).build();
         Judged w = new Judged(j, stage, expected);
         w.write("write(StringBuilder, UUID)", sink -> thrown.write(sink, uuid));
         w.write("write(StringBuilder, long, long)", sink -> thrown.write(sink, most, least));
@@ -333,19 +365,29 @@ class HubVectorsTest {
         w.check("isWritable(long, long)", thrown.isWritable(most, least));
     }
 
-    /** The plain writes of {@code uuid}, {@code UUID.toString} and {@link UuidFormat#STANDARD}'s, for a case of none. */
-    static void plain(Judgement j, UUID uuid, Answer expected) {
+    /**
+     * The plain writes of {@code uuid}, for a case of none: the writes of the form's constant, and {@code UUID.toString},
+     * which writes the case's text under {@code uuid} and the JDK's own under every other form, the value being the
+     * same whatever its form.
+     */
+    static void plain(Judgement j, Form form, UUID uuid, Answer expected) {
         long most = uuid.getMostSignificantBits();
         long least = uuid.getLeastSignificantBits();
-        UuidFormat f = UuidFormat.STANDARD;
+        UuidFormat f = constant(form);
+        String named = HubWrites.constantName(form);
         Judged p = new Judged(j, "plain", expected);
-        p.write("UUID.toString", sink -> sink.append(uuid.toString()));
-        p.write("STANDARD.write(StringBuilder, UUID)", sink -> f.write(sink, uuid));
-        p.write("STANDARD.write(StringBuilder, long, long)", sink -> f.write(sink, most, least));
-        p.octets("STANDARD.write(byte[], int, UUID)", d -> f.write(d, HubWrites.AT, uuid));
-        p.octets("STANDARD.write(byte[], int, long, long)", d -> f.write(d, HubWrites.AT, most, least));
-        p.check("STANDARD.isWritable(UUID)", f.isWritable(uuid));
-        p.check("STANDARD.isWritable(long, long)", f.isWritable(most, least));
+        if (form == Form.HYPHENATED) {
+            p.write("UUID.toString", sink -> sink.append(uuid.toString()));
+        } else {
+            new Judged(j, "plain", Answer.written(spelled(uuid))).write("UUID.toString",
+                    sink -> sink.append(uuid.toString()));
+        }
+        p.write(named + ".write(StringBuilder, UUID)", sink -> f.write(sink, uuid));
+        p.write(named + ".write(StringBuilder, long, long)", sink -> f.write(sink, most, least));
+        p.octets(named + ".write(byte[], int, UUID)", d -> f.write(d, HubWrites.AT, uuid));
+        p.octets(named + ".write(byte[], int, long, long)", d -> f.write(d, HubWrites.AT, most, least));
+        p.check(named + ".isWritable(UUID)", f.isWritable(uuid));
+        p.check(named + ".isWritable(long, long)", f.isWritable(most, least));
     }
 
     /**
@@ -370,10 +412,10 @@ class HubVectorsTest {
      */
     static void text(Case c, Judgement j) {
         String input = c.input();
-        UUID named = UuidFormat.STANDARD.tryReadUuid(input).orElse(null);
+        UUID named = constant(form(c)).tryReadUuid(input).orElse(null);
         Answer expected = HubWrites.expected(c.accepted() != null ? input : null, c.refused(), true);
         UuidFormat thrown = builder(c).build();
-        UuidFormat answering = builder(c).writeRefusal(new Answering(input, named)).build();
+        UuidFormat answering = builder(c).writeRefusal(new Answering(input, named, form(c))).build();
         Judged t = new Judged(j, "text", expected);
         t.text("write(StringBuilder, String)", input, sink -> thrown.write(sink, input));
         t.text("caller's refusal write(StringBuilder, String)", input,
@@ -390,8 +432,8 @@ class HubVectorsTest {
         UUID again = null;
         String difference = null;
         try {
-            again = c.input() != null ? UuidFormat.builder().build().readUuid(c.input())
-                    : UuidFormat.builder().build().readUuid(c.octets(), 0, c.octets().length);
+            UuidFormat none = UuidFormat.builder().form(form(c)).build();
+            again = c.input() != null ? none.readUuid(c.input()) : none.readUuid(c.octets(), 0, c.octets().length);
         } catch (UuidParserException e) {
             difference = "again: the text refused for " + c.refused().constraint() + " is refused with no option: " + e;
         }
@@ -498,23 +540,26 @@ class HubVectorsTest {
     /**
      * A caller's read refusal that records what it is handed and answers an exception it holds. Its constraint is
      * handed the variant and the four version bits of the UUID the text names, which it checks against the runner's
-     * own reading of the bits.
+     * own reading of the bits. The format it is handed is recorded, and held to the case's form.
      */
     static final class Recorded implements ReadRefusal {
 
         static final RuntimeException ANSWER = new IllegalStateException("recorded");
         Object got;
+        Form handed;
 
         @Override
         public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             got = new Syntax(reason, index);
+            handed = format.form();
             return ANSWER;
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
                 Constraint constraint, UuidVariant variant, long version) {
-            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            handed = format.form();
+            UUID refused = constant(format.form()).readUuid(text, from, to);
             got = variant == HubWrites.variantOf(refused.getLeastSignificantBits())
                     && version == HubWrites.versionBits(refused.getMostSignificantBits()) ? constraint
                     : "handed " + variant + " and version " + version + " for " + refused;
@@ -526,6 +571,7 @@ class HubVectorsTest {
                    Supplier<?> read, Judgement j) {
             String named = stage + ": " + name;
             got = null;
+            handed = null;
             Object answer = null;
             try {
                 answer = read.get();
@@ -548,6 +594,9 @@ class HubVectorsTest {
                 difference = named + " " + handed;
             } else {
                 difference = readAs(named, c, given, answer);
+            }
+            if (difference == null && got != null && handed != form(c)) {
+                difference = named + " handed a format of the form " + handed + ", expected " + form(c);
             }
             j.compared(named, difference);
         }
@@ -671,6 +720,15 @@ class HubVectorsTest {
         String hex = HexFormat.of().formatHex(octets(uuid));
         return hex.substring(0, 8) + "-" + hex.substring(8, 12) + "-" + hex.substring(12, 16) + "-"
                 + hex.substring(16, 20) + "-" + hex.substring(20);
+    }
+
+    /** The UUID in {@code form}, in lower case, spelled by the runner from its octets and not by the library. */
+    static String spelled(UUID uuid, Form form) {
+        return switch (form) {
+            case HYPHENATED -> spelled(uuid);
+            case COMPACT -> HexFormat.of().formatHex(octets(uuid));
+            case BRACED -> "{" + spelled(uuid) + "}";
+        };
     }
 
     /** The instant of a count of nanoseconds since 1970, which for versions 1 and 6 can be more than a long holds. */

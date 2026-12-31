@@ -22,11 +22,13 @@
  *
  * <h2>Conformance to RFC 9562</h2>
  *
- * <p><b>The text is the RFC's one form and nothing else.</b> {@link io.ltr8.uuid.UuidFormat} reads exactly 36
- * characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits, in upper or lower case, separated by single hyphens.
- * Forms other software writes or accepts, with braces, with a {@code urn:uuid:} prefix, without hyphens, or with
- * short groups, are refused with {@link io.ltr8.uuid.UuidSyntaxException}. A format's write and
- * {@link java.util.UUID#toString} write the same form in lower case.
+ * <p><b>The text is the format's one form and nothing else.</b> By default {@link io.ltr8.uuid.UuidFormat} reads
+ * the RFC's form, exactly 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits, in upper or lower case,
+ * separated by single hyphens. Its option {@link io.ltr8.uuid.UuidFormat.Form} picks instead the 32 digits with no
+ * hyphen or the 36 characters inside braces, which the RFC does not state; a format reads its own form alone. Texts of
+ * another form, with a {@code urn:uuid:} prefix or with short groups, are refused with
+ * {@link io.ltr8.uuid.UuidSyntaxException}. A format writes its form in lower case, and under the RFC's form writes
+ * what {@link java.util.UUID#toString} does.
  *
  * <p><b>The octets are in network order</b>, the most significant first, which is the order the RFC sets for every
  * field. The text and the octets name the same 128 bits in the same order, so {@link io.ltr8.uuid.Uuids#OCTET_ORDER}

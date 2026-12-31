@@ -19,30 +19,35 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import io.ltr8.uuid.UuidConstraintException.Constraint;
+import io.ltr8.uuid.UuidFormat.Form;
 import io.ltr8.uuid.UuidFormat.ReadRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every form agrees with {@link UuidFormat#scan}, the reading of one character at a time that judges every refusal:
- * the same value, the same refusal with the same reason, index, sequence and range, over valid texts, every
- * single-character change of them, texts of the wrong length, ranges inside larger buffers, and every kind of input.
+ * Every read agrees with {@link UuidFormat#scan}, the reading of one character at a time that judges every refusal,
+ * under each {@link UuidFormat.Form}: the same value, the same refusal with the same reason, index, sequence and range,
+ * over valid texts of each form, every single-character change of them, texts of the wrong length, texts of each form
+ * under each other, ranges inside larger buffers, and every kind of input.
  * Octets are held against the scan of the same octets read as Latin-1, where each is a character at its own index,
  * and against the scan of the characters they encode as UTF-8, whose verdict, reason and index are the same.
  */
 class ExactFormOracleTest {
 
-    private static final UuidFormat V4_OR_V7 = UuidFormat.builder().versions(4, 7).build();
-    private static final List<UuidFormat> FORMATS = List.of(UuidFormat.STANDARD, V4_OR_V7);
+    /** Of each form, the format of no other option and one of {@code versions(4, 7)}. */
+    private static final List<UuidFormat> FORMATS = Arrays.stream(Form.values()).flatMap(form -> Stream.of(
+            UuidFormat.builder().form(form).build(), UuidFormat.builder().form(form).versions(4, 7).build())).toList();
 
     /** Characters other than ASCII, some with a hexadecimal digit or a hyphen in their low seven or eight bits. */
     private static final String OTHERS = "\u00b0\u00c1\u00e1\u00ad\u0130\u0141\u0161\u012d\u2010\u2011\uff10\uff41"
@@ -53,15 +58,17 @@ class ExactFormOracleTest {
 
     @Test
     void validTextsAndEverySingleCharacterChange() {
-        Random random = new Random(1294);
-        for (String valid : valid(random, 6)) {
-            agree(valid);
-            for (int at = 0; at < valid.length(); at++) {
-                for (char c = 0; c <= 0xFF; c++) {
-                    agree(valid.substring(0, at) + c + valid.substring(at + 1));
-                }
-                for (int i = 0; i < OTHERS.length(); i++) {
-                    agree(valid.substring(0, at) + OTHERS.charAt(i) + valid.substring(at + 1));
+        for (Form form : Form.values()) {
+            Random random = new Random(1294);
+            for (String valid : valid(random, 6, form)) {
+                agree(valid);
+                for (int at = 0; at < valid.length(); at++) {
+                    for (char c = 0; c <= 0xFF; c++) {
+                        agree(form, valid.substring(0, at) + c + valid.substring(at + 1));
+                    }
+                    for (int i = 0; i < OTHERS.length(); i++) {
+                        agree(form, valid.substring(0, at) + OTHERS.charAt(i) + valid.substring(at + 1));
+                    }
                 }
             }
         }
@@ -69,43 +76,55 @@ class ExactFormOracleTest {
 
     @Test
     void textsOfTheWrongLength() {
-        Random random = new Random(9562);
-        for (String valid : valid(random, 6)) {
-            for (int length = 0; length < valid.length(); length++) {
-                agree(valid.substring(0, length));
-                agree(valid.substring(valid.length() - length));
-            }
-            for (int at = 0; at < valid.length(); at++) {
-                agree(valid.substring(0, at) + valid.substring(at + 1));
-                for (String inserted : List.of("0", "f", "-", " ", "\u00e9", "\ud835\udfcf")) {
-                    agree(valid.substring(0, at) + inserted + valid.substring(at));
+        for (Form form : Form.values()) {
+            Random random = new Random(9562);
+            for (String valid : valid(random, 6, form)) {
+                for (int length = 0; length < valid.length(); length++) {
+                    agree(form, valid.substring(0, length));
+                    agree(form, valid.substring(valid.length() - length));
                 }
-            }
-            for (String extra : List.of("0", "-", " ", "\n", "00", "\u00e9", "}")) {
-                agree(valid + extra);
-                agree(extra + valid);
+                for (int at = 0; at < valid.length(); at++) {
+                    agree(form, valid.substring(0, at) + valid.substring(at + 1));
+                    for (String inserted : List.of("0", "f", "-", " ", "{", "}", "\u00e9", "\ud835\udfcf")) {
+                        agree(form, valid.substring(0, at) + inserted + valid.substring(at));
+                    }
+                }
+                for (String extra : List.of("0", "-", " ", "\n", "00", "\u00e9", "{", "}")) {
+                    agree(valid + extra);
+                    agree(extra + valid);
+                }
             }
         }
     }
 
     @Test
-    void randomTextsNearTheForm() {
+    void randomTextsNearEachForm() {
         Random random = new Random(36);
-        String alphabet = "0123456789abcdefABCDEF----g \u00e9\uff10";
+        String alphabet = "0123456789abcdefABCDEF----{}g \u00e9\uff10";
         for (int n = 0; n < 20_000; n++) {
+            Form form = Form.values()[n % 3];
             StringBuilder text = new StringBuilder();
             if (n % 2 == 0) {
-                text.append(valid(random, 1).get(0));
+                text.append(valid(random, 1, form).get(0));
                 for (int changes = 1 + random.nextInt(3); changes > 0; changes--) {
-                    text.setCharAt(random.nextInt(36), alphabet.charAt(random.nextInt(alphabet.length())));
+                    text.setCharAt(random.nextInt(text.length()), alphabet.charAt(random.nextInt(alphabet.length())));
                 }
             } else {
-                for (int length = 34 + random.nextInt(5); length > 0; length--) {
+                for (int length = form.length - 2 + random.nextInt(5); length > 0; length--) {
                     text.append(alphabet.charAt(random.nextInt(alphabet.length())));
                 }
             }
             agree(text.toString());
         }
+    }
+
+    /** {@link #valid(Random, int)}'s texts, in {@code form}. */
+    private static List<String> valid(Random random, int count, Form form) {
+        return valid(random, count).stream().map(text -> switch (form) {
+            case HYPHENATED -> text;
+            case COMPACT -> text.replace("-", "");
+            case BRACED -> "{" + text + "}";
+        }).toList();
     }
 
     /** Valid texts: random bits, the nil and max UUIDs, a version 1, in lower, upper and mixed case. */
@@ -125,13 +144,29 @@ class ExactFormOracleTest {
         return texts;
     }
 
-    /** Holds every form of both formats to the scan for {@code text} in every padding and kind of input. */
+    /** Holds every read of every format of each form to the scan for {@code text} in every padding and input. */
     private static void agree(String text) {
         for (UuidFormat format : FORMATS) {
             for (List<String> padding : PADDING) {
                 agree(format, text, padding.get(0), padding.get(1));
             }
         }
+    }
+
+    /** As {@link #agree(String)}, by the formats of {@code form} alone. */
+    private static void agree(Form form, String text) {
+        for (UuidFormat format : FORMATS) {
+            if (format.form() == form) {
+                for (List<String> padding : PADDING) {
+                    agree(format, text, padding.get(0), padding.get(1));
+                }
+            }
+        }
+    }
+
+    /** The format of {@code form} and no other option, which reads the UUID a constraint refusal refused. */
+    private static UuidFormat plain(Form form) {
+        return UuidFormat.builder().form(form).build();
     }
 
     private static void agree(UuidFormat format, String text, String before, String after) {
@@ -150,7 +185,7 @@ class ExactFormOracleTest {
         boolean throwing = from == 0 && to == buffer.length();
         if (throwing) {
             assertEquals(expected, outcome(() -> format.readUuid(buffer),
-                    () -> UuidFormat.STANDARD.readUuid(buffer)), where);
+                    () -> plain(format.form()).readUuid(buffer)), where);
         }
         assertEquals(expected.startsWith("value"), format.isValid(buffer, from, to), where);
         assertEquals(value(expected), format.tryReadUuid(buffer, from, to), where);
@@ -179,7 +214,7 @@ class ExactFormOracleTest {
                 .build().readValue(octets, octetFrom, octetTo, recording)), where);
         if (throwing) {
             assertEquals(expectedOfOctets, outcome(() -> format.readUuid(octets, octetFrom, octetTo),
-                    () -> UuidFormat.STANDARD.readUuid(octets, octetFrom, octetTo)), where);
+                    () -> plain(format.form()).readUuid(octets, octetFrom, octetTo)), where);
         }
         assertEquals(expectedOfOctets.startsWith("value"), format.isValid(octets, octetFrom, octetTo), where);
         assertEquals(value(expectedOfOctets), format.tryReadUuid(octets, octetFrom, octetTo), where);
@@ -253,7 +288,7 @@ class ExactFormOracleTest {
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, UuidFormat format,
                 Constraint constraint, UuidVariant variant, long version) {
-            UUID refused = UuidFormat.STANDARD.readUuid(text, from, to);
+            UUID refused = plain(format.form()).readUuid(text, from, to);
             long most = refused.getMostSignificantBits();
             long least = refused.getLeastSignificantBits();
             check(text, from, to);

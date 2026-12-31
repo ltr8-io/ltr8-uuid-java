@@ -30,16 +30,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Reads a UUID from RFC 9562's 36-character text and writes one to it, under one set of options: made by
- * {@link #builder()}, and {@link #STANDARD} where no option is set. Immutable, and safe to share between threads where
- * its refusals are.
+ * Reads a UUID from one form of its text and writes one to it, under one set of options: made by {@link #builder()},
+ * and {@link #STANDARD} where no option is set. Immutable, and safe to share between threads where its refusals are.
  *
- * <p>The text is exactly 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits separated by single hyphens.
- * A digit is {@code 0} to {@code 9}, {@code a} to {@code f} or {@code A} to {@code F}, and the cases may be mixed.
- * Nothing else is read: no braces, no {@code urn:uuid:} prefix, no form without hyphens, no space before or after, no
- * group shorter or longer than its place, and no digit of another script. {@link UUID#fromString} accepts some of
- * those, {@code 1-2-3-4-5} among them. Each character is judged, left to right, before the length, and a refusal
- * names the first out of place.
+ * <p>The form, {@link Form}, is the text read and written, and each has one length. {@link Form#HYPHENATED}, the
+ * default, is RFC 9562's 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits separated by single hyphens.
+ * {@link Form#COMPACT} is the same 32 digits with no hyphen, and {@link Form#BRACED} the 36 characters inside
+ * <code>&#123;</code> and <code>&#125;</code>, 38 in all. A digit is {@code 0} to {@code 9}, {@code a} to {@code f} or
+ * {@code A} to {@code F}, and the cases may be mixed. A format reads its own form and nothing else: no text of another
+ * form, no {@code urn:uuid:} prefix, no space before or after, no group shorter or longer than its place, and no digit
+ * of another script. {@link UUID#fromString} accepts some of those, {@code 1-2-3-4-5} among them. Each character is
+ * judged, left to right, before the length, and a refusal names the first out of place.
  *
  * <p>A UUID read is judged against the options in the order {@link Constraint} declares: its variant must be one of
  * {@code variants} where that list is set, and, where {@code versions} is set, of the {@link UuidVariant#IETF}
@@ -56,9 +57,10 @@ import java.util.UUID;
  * given, not into the range, and over octets counts octets.
  *
  * <p>A write appends to a {@link StringBuilder}, or sets into a {@code byte[]} from an offset, the text that a read of
- * this format gives back as the same value: RFC 9562's form in lower case, the same as {@link UUID#toString()}. It
- * refuses a UUID the options refuse, through the format's {@link WriteRefusal}, and the sink is then as it was. A
- * write of a {@code String} appends it as given, where {@link #readString} reads it.
+ * this format gives back as the same value: the format's form in lower case, under {@link Form#HYPHENATED} the same as
+ * {@link UUID#toString()}. It refuses a UUID the options refuse, through the format's {@link WriteRefusal}, and the
+ * sink is then as it was. A write of a {@code String} appends it as given, where {@link #readString} reads it. The
+ * value is the same whatever the form: {@link UUID#toString()} is the JDK's, and no form changes it.
  *
  * <p>Text is read in place by index: a read copies none of it, a {@code String} included, unless a refusal is thrown
  * or the read answers a {@code String}. The text must not change during a call, and nothing retains it after the call
@@ -67,7 +69,6 @@ import java.util.UUID;
 public final class UuidFormat {
 
     private static final int VERSIONS = 16;
-    private static final int LENGTH = 36;
     /** The value of each hexadecimal digit of ASCII, by its code; -1 for every other character. */
     private static final byte[] NIBBLES = new byte[128];
     private static final byte[] DIGITS = "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
@@ -89,9 +90,48 @@ public final class UuidFormat {
     private static final int QUIET = 1;
     private static final int WRITE = 2;
 
-    /** The format of every UUID: no option set, and the library's refusals. */
+    /** The format of every UUID in RFC 9562's text, {@link Form#HYPHENATED}: no option set, and the library's refusals. */
     public static final UuidFormat STANDARD = builder().build();
 
+    /** The format of every UUID in {@link Form#COMPACT}, the 32 digits, and no other option set. */
+    public static final UuidFormat COMPACT = builder().form(Form.COMPACT).build();
+
+    /** The format of every UUID in {@link Form#BRACED}, the 36 characters inside braces, and no other option set. */
+    public static final UuidFormat BRACED = builder().form(Form.BRACED).build();
+
+    /**
+     * The three texts of a UUID a format reads and writes. A choice between readings of one value, so the form is an
+     * option of a format and not a format of its own. Each has one length, and in each place one class of character:
+     * a digit, or the form's own character.
+     */
+    public enum Form {
+
+        /**
+         * RFC 9562's text, 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by a hyphen at
+         * index 8, 13, 18 and 23, as {@code f81d4fae-7dec-11d0-a765-00a0c91e6bf6}.
+         */
+        HYPHENATED(36),
+
+        /** The 32 hexadecimal digits of the same text with no hyphen, as {@code f81d4fae7dec11d0a76500a0c91e6bf6}. */
+        COMPACT(32),
+
+        /**
+         * The 36 characters of {@link #HYPHENATED} inside <code>&#123;</code> at index 0 and <code>&#125;</code> at 37,
+         * 38 in all, the hyphens at 9, 14, 19 and 24, as {@code {f81d4fae-7dec-11d0-a765-00a0c91e6bf6}}: the curly
+         * braced GUID string of Microsoft's MS-DTYP, section 2.3.4.3. The octets are RFC 9562's whatever the form, the
+         * most significant first, and not the little-endian fields of MS-DTYP's GUID packet.
+         */
+        BRACED(38);
+
+        /** The characters of a text of this form. */
+        final int length;
+
+        Form(int length) {
+            this.length = length;
+        }
+    }
+
+    private final Form form;
     /** Each as the builder was given it, and null where it was not given. */
     private final List<UuidVariant> variants;
     private final List<Long> versions;
@@ -103,6 +143,7 @@ public final class UuidFormat {
 
     /** From a builder {@link Builder#validate} has found nothing wrong with, so every version is 0 to 15. */
     private UuidFormat(Builder builder) {
+        this.form = builder.form;
         this.variants = builder.variants;
         this.versions = builder.versions;
         this.versionBits = versions == null ? 0 : bits(versions.stream().mapToInt(Long::intValue).toArray());
@@ -120,8 +161,8 @@ public final class UuidFormat {
     }
 
     /**
-     * A builder of RFC 9562's text, no option set, and the library's refusals. A format with no option set admits
-     * every UUID, as {@link #STANDARD} does.
+     * A builder of RFC 9562's text, {@link Form#HYPHENATED}, no option set, and the library's refusals. A format with no
+     * option set admits every UUID, as {@link #STANDARD} does.
      */
     public static Builder builder() {
         return new Builder();
@@ -138,8 +179,8 @@ public final class UuidFormat {
      * The UUID {@code [from, to)} of {@code text} names, if the options admit it.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a {@link UuidSyntaxException}
-     *         where the text is not a UUID's 36-character form, naming the first character out of place, or the
-     *         length where every character up to the 36th is as the form requires, and a
+     *         where the text is not of the format's form, naming the first character out of place, or the length
+     *         where every character up to the form's last is as the form requires, and a
      *         {@link UuidConstraintException} where it is one and an option refuses it
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -304,9 +345,9 @@ public final class UuidFormat {
     // The writes.
 
     /**
-     * Appends the text of {@code uuid} to {@code sink}, which {@link #readUuid} reads back to an equal UUID: 36
-     * characters, RFC 9562's form in lower case, the same as {@link UUID#toString()}. The builder grows as it does for
-     * any append.
+     * Appends the text of {@code uuid} to {@code sink}, which {@link #readUuid} reads back to an equal UUID: the
+     * format's form in lower case, 36, 32 or 38 characters; under {@link Form#HYPHENATED} the same as
+     * {@link UUID#toString()}. The builder grows as it does for any append.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
      *         {@link UuidConstraintException}, where the options refuse the UUID; nothing is appended
@@ -335,7 +376,14 @@ public final class UuidFormat {
         }
         int at = sink.length();
         // Set in place rather than appended one at a time: each append checks the capacity again.
-        sink.setLength(at + LENGTH);
+        sink.setLength(at + form.length);
+        if (form == Form.COMPACT) {
+            setDigits(least, 16, sink, setDigits(most, 16, sink, at));
+            return;
+        }
+        if (form == Form.BRACED) {
+            sink.setCharAt(at++, '{');
+        }
         at = setDigits(most >>> 32, 8, sink, at);
         sink.setCharAt(at, '-');
         at = setDigits(most >>> 16, 4, sink, at + 1);
@@ -344,7 +392,10 @@ public final class UuidFormat {
         sink.setCharAt(at, '-');
         at = setDigits(least >>> 48, 4, sink, at + 1);
         sink.setCharAt(at, '-');
-        setDigits(least, 12, sink, at + 1);
+        at = setDigits(least, 12, sink, at + 1);
+        if (form == Form.BRACED) {
+            sink.setCharAt(at, '}');
+        }
     }
 
     /**
@@ -361,14 +412,14 @@ public final class UuidFormat {
     }
 
     /**
-     * Writes the text of {@code uuid} into {@code destination} from {@code offset}: 36 ASCII octets, as
-     * {@link #write(StringBuilder, UUID)} writes it.
+     * Writes the text of {@code uuid} into {@code destination} from {@code offset}: an ASCII octet for each character
+     * of the format's form, 36, 32 or 38, as {@link #write(StringBuilder, UUID)} writes it.
      *
-     * @return the index after the last octet written, {@code offset + 36}
+     * @return the index after the last octet written: {@code offset} and the form's length
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, where the options refuse the UUID;
      *         nothing is written
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 36 octets from {@code offset}, before
-     *         anything is written
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the form's
+     *         length, before anything is written
      * @throws NullPointerException if an argument is null
      */
     public int write(byte[] destination, int offset, UUID uuid) {
@@ -381,20 +432,27 @@ public final class UuidFormat {
      * Writes the text of the UUID whose halves are {@code most} and {@code least} into {@code destination} from
      * {@code offset}, as {@link #write(byte[], int, UUID)} writes it.
      *
-     * @return the index after the last octet written, {@code offset + 36}
+     * @return the index after the last octet written: {@code offset} and the form's length
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(byte[], int, UUID)}
      *         refuses
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 36 octets from {@code offset}, before
-     *         anything is written or judged
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the form's
+     *         length, before anything is written or judged
      * @throws NullPointerException if {@code destination} is null
      */
     public int write(byte[] destination, int offset, long most, long least) {
-        Objects.checkFromIndexSize(offset, LENGTH, Objects.requireNonNull(destination, "destination").length);
+        Objects.checkFromIndexSize(offset, form.length, Objects.requireNonNull(destination, "destination").length);
         Constraint broken = judge(most, least);
         if (broken != null) {
             throw refusedWrite(most, least, broken);
         }
-        int at = writeDigits(most >>> 32, 8, destination, offset);
+        if (form == Form.COMPACT) {
+            return writeDigits(least, 16, destination, writeDigits(most, 16, destination, offset));
+        }
+        int at = offset;
+        if (form == Form.BRACED) {
+            destination[at++] = '{';
+        }
+        at = writeDigits(most >>> 32, 8, destination, at);
         destination[at] = '-';
         at = writeDigits(most >>> 16, 4, destination, at + 1);
         destination[at] = '-';
@@ -402,7 +460,11 @@ public final class UuidFormat {
         destination[at] = '-';
         at = writeDigits(least >>> 48, 4, destination, at + 1);
         destination[at] = '-';
-        return writeDigits(least, 12, destination, at + 1);
+        at = writeDigits(least, 12, destination, at + 1);
+        if (form == Form.BRACED) {
+            destination[at++] = '}';
+        }
+        return at;
     }
 
     /** The last {@code count} digits of {@code value}, the most significant first; the index after them. */
@@ -455,6 +517,11 @@ public final class UuidFormat {
 
     // The options.
 
+    /** The form this format reads and writes: {@link Form#HYPHENATED} where none was given. */
+    public Form form() {
+        return form;
+    }
+
     /** The variants admitted, as given to the builder; empty where none was given, and every variant is admitted. */
     public Optional<List<UuidVariant>> variants() {
         return Optional.ofNullable(variants);
@@ -471,10 +538,14 @@ public final class UuidFormat {
      * The read behind every read and the write of a text, which differ only in the value function and the mode they
      * pass. The exact form is read first, and only admits: anything it does not take goes to {@link #scan}, which
      * alone says why, so a refusal's reason and index are the scan's. A quiet read answers the same whatever the
-     * reason, so the text is not scanned for one.
+     * reason, so the text is not scanned for one. The other forms are read by a method of their own, so that this one
+     * stays small enough for the compiler to inline into every read, as it is where there is one form.
      */
     Object read(CharSequence text, int from, int to, UuidValue<?> value, int mode) {
-        if (to - from == LENGTH && charAt(text, from + 8) == '-' && charAt(text, from + 13) == '-'
+        if (form != Form.HYPHENATED) {
+            return readOther(text, from, to, value, mode);
+        }
+        if (to - from == 36 && charAt(text, from + 8) == '-' && charAt(text, from + 13) == '-'
                 && charAt(text, from + 18) == '-' && charAt(text, from + 23) == '-') {
             long first = digits(text, from, 8);
             long second = digits(text, from + 9, 4);
@@ -491,17 +562,81 @@ public final class UuidFormat {
     }
 
     /**
+     * {@link #read(CharSequence, int, int, UuidValue, int)} of {@link Form#COMPACT} and {@link Form#BRACED}. Each form's
+     * groups are read in the widths of the hyphenated text's, so that no group holds more than 12 digits and a digit
+     * refused leaves its group negative.
+     */
+    private Object readOther(CharSequence text, int from, int to, UuidValue<?> value, int mode) {
+        int at;
+        if (form == Form.COMPACT) {
+            at = to - from == 32 ? from : -1;
+        } else {
+            at = to - from == 38 && charAt(text, from) == '{' && charAt(text, from + 9) == '-'
+                    && charAt(text, from + 14) == '-' && charAt(text, from + 19) == '-'
+                    && charAt(text, from + 24) == '-' && charAt(text, from + 37) == '}' ? from + 1 : -1;
+        }
+        if (at >= 0) {
+            // The hyphens are skipped where the form has them: a step of 1 past each, and of none in the compact form.
+            int step = form == Form.COMPACT ? 0 : 1;
+            long first = digits(text, at, 8);
+            long second = digits(text, at += 8 + step, 4);
+            long third = digits(text, at += 4 + step, 4);
+            long fourth = digits(text, at += 4 + step, 4);
+            long fifth = digits(text, at + 4 + step, 12);
+            if ((first | second | third | fourth | fifth) >= 0) {
+                long most = first << 32 | second << 16 | third;
+                long least = fourth << 48 | fifth;
+                return judged(text, from, to, most, least, value, mode);
+            }
+        }
+        return mode == QUIET ? REFUSED : scan(text, from, to, value, mode);
+    }
+
+    /**
      * {@link #read(CharSequence, int, int, UuidValue, int)} of octets, each the character of its value. A refusal is
      * handed the octets as a {@link CharSequence}, made only for it.
      */
     Object read(byte[] text, int from, int to, UuidValue<?> value, int mode) {
-        if (to - from == LENGTH && text[from + 8] == '-' && text[from + 13] == '-' && text[from + 18] == '-'
+        if (form != Form.HYPHENATED) {
+            return readOther(text, from, to, value, mode);
+        }
+        if (to - from == 36 && text[from + 8] == '-' && text[from + 13] == '-' && text[from + 18] == '-'
                 && text[from + 23] == '-') {
             long first = digits(text, from, 8);
             long second = digits(text, from + 9, 4);
             long third = digits(text, from + 14, 4);
             long fourth = digits(text, from + 19, 4);
             long fifth = digits(text, from + 24, 12);
+            if ((first | second | third | fourth | fifth) >= 0) {
+                long most = first << 32 | second << 16 | third;
+                long least = fourth << 48 | fifth;
+                Constraint broken = judge(most, least);
+                if (broken == null) {
+                    return made(value, most, least);
+                }
+                return mode == QUIET ? REFUSED
+                        : refused(new Octets(text), from, to, broken, most, least, mode);
+            }
+        }
+        return mode == QUIET ? REFUSED : scan(new Octets(text), from, to, value, mode);
+    }
+
+    /** {@link #readOther(CharSequence, int, int, UuidValue, int)} of octets. */
+    private Object readOther(byte[] text, int from, int to, UuidValue<?> value, int mode) {
+        int at;
+        if (form == Form.COMPACT) {
+            at = to - from == 32 ? from : -1;
+        } else {
+            at = to - from == 38 && text[from] == '{' && text[from + 9] == '-' && text[from + 14] == '-'
+                    && text[from + 19] == '-' && text[from + 24] == '-' && text[from + 37] == '}' ? from + 1 : -1;
+        }
+        if (at >= 0) {
+            int step = form == Form.COMPACT ? 0 : 1;
+            long first = digits(text, at, 8);
+            long second = digits(text, at += 8 + step, 4);
+            long third = digits(text, at += 4 + step, 4);
+            long fourth = digits(text, at += 4 + step, 4);
+            long fifth = digits(text, at + 4 + step, 12);
             if ((first | second | third | fourth | fifth) >= 0) {
                 long most = first << 32 | second << 16 | third;
                 long least = fourth << 48 | fifth;
@@ -541,7 +676,9 @@ public final class UuidFormat {
 
     /** The refused value's text, for a write of a value, with the variant and version it was refused for. */
     private RuntimeException refusedWrite(long most, long least, Constraint broken) {
-        return writeRefusal.constraint(new Spelled(most, least), this, broken, Uuids.variant(least), version(most));
+        Spelled spelled = form == Form.HYPHENATED ? new Hyphenated(most, least)
+                : form == Form.COMPACT ? new Compact(most, least) : new Braced(most, least);
+        return writeRefusal.constraint(spelled, this, broken, Uuids.variant(least), version(most));
     }
 
     private RuntimeException refused(CharSequence text, int from, int to, Reason reason, int index, int mode) {
@@ -579,16 +716,18 @@ public final class UuidFormat {
      * the reading {@link #read} is proved against. It throws for a refusal, and is never called by a quiet read.
      */
     Object scan(CharSequence text, int from, int to, UuidValue<?> value, int mode) {
-        int end = to - from > LENGTH ? from + LENGTH : to;
+        int length = form.length;
+        int end = to - from > length ? from + length : to;
         long most = 0;
         long least = 0;
+        int digits = 0;
         // Each character is judged before the length, so that the refusal names the same index in every port, whose
         // strings count a character outside ASCII in units of their own.
         for (int i = from; i < end; i++) {
             char c = charAt(text, i);
-            int at = i - from;
-            if (at == 8 || at == 13 || at == 18 || at == 23) {
-                if (c != '-') {
+            char own = place(form, i - from);
+            if (own != 0) {
+                if (c != own) {
                     throw refused(text, from, to, Reason.SEPARATOR, i, mode);
                 }
                 continue;
@@ -597,16 +736,36 @@ public final class UuidFormat {
             if (digit < 0) {
                 throw refused(text, from, to, Reason.DIGIT, i, mode);
             }
-            if (at < 18) {
+            if (digits++ < 16) {
                 most = most << 4 | digit;
             } else {
                 least = least << 4 | digit;
             }
         }
-        if (to - from != LENGTH) {
+        if (to - from != length) {
             throw refused(text, from, to, Reason.LENGTH, end, mode);
         }
         return judged(text, from, to, most, least, value, mode);
+    }
+
+    /**
+     * The character {@code form} holds at {@code at}, from the start of its text, or 0 where the place holds a digit:
+     * a {@link Reason#SEPARATOR} is a character other than this one.
+     */
+    static char place(Form form, int at) {
+        if (form == Form.COMPACT) {
+            return 0;
+        }
+        if (form == Form.BRACED) {
+            if (at == 0) {
+                return '{';
+            }
+            if (at == 37) {
+                return '}';
+            }
+            at--;
+        }
+        return at == 8 || at == 13 || at == 18 || at == 23 ? '-' : 0;
     }
 
     /** {@link Character#digit} is not used: it takes the digits of every script, a fullwidth one among them. */
@@ -689,49 +848,99 @@ public final class UuidFormat {
     }
 
     /**
-     * The text a write of the UUID of these halves would write, spelled for a write's refusal: RFC 9562's form in lower
-     * case, read from the halves one character at a time, so that nothing but this view is made where a refusal does
-     * not ask for a {@code String}.
+     * The text a write of the UUID of these halves would write, spelled for a write's refusal: the format's form in
+     * lower case, read from the halves one character at a time, so that nothing but this view is made where a refusal
+     * does not ask for a {@code String}. A form is a subclass and not a field, so that each view holds the two halves
+     * alone and costs what the hyphenated one does.
      */
-    private static final class Spelled implements CharSequence {
+    private abstract static class Spelled implements CharSequence {
 
-        private final long most;
-        private final long least;
+        final long most;
+        final long least;
 
         Spelled(long most, long least) {
             this.most = most;
             this.least = least;
         }
 
-        @Override
-        public int length() {
-            return LENGTH;
-        }
-
-        @Override
-        public char charAt(int index) {
-            Objects.checkIndex(index, LENGTH);
-            if (index == 8 || index == 13 || index == 18 || index == 23) {
-                return '-';
-            }
-            // The digit's place among the 32, and its nibble's shift within its half.
-            int digit = index - (index > 23 ? 4 : index > 18 ? 3 : index > 13 ? 2 : index > 8 ? 1 : 0);
+        /** The digit of place {@code digit} among the 32, the first the most significant. */
+        final char digit(int digit) {
             long half = digit < 16 ? most : least;
             return (char) DIGITS[(int) (half >>> (60 - 4 * (digit & 15))) & 0xF];
         }
 
+        /** The character of RFC 9562's text at {@code index}, which is within its 36. */
+        final char hyphenated(int index) {
+            if (index == 8 || index == 13 || index == 18 || index == 23) {
+                return '-';
+            }
+            return digit(index - (index > 23 ? 4 : index > 18 ? 3 : index > 13 ? 2 : index > 8 ? 1 : 0));
+        }
+
         @Override
-        public CharSequence subSequence(int start, int end) {
+        public final CharSequence subSequence(int start, int end) {
             return toString().substring(start, end);
         }
 
         @Override
-        public String toString() {
-            StringBuilder text = new StringBuilder(LENGTH);
-            for (int i = 0; i < LENGTH; i++) {
+        public final String toString() {
+            StringBuilder text = new StringBuilder(length());
+            for (int i = 0; i < length(); i++) {
                 text.append(charAt(i));
             }
             return text.toString();
+        }
+    }
+
+    private static final class Hyphenated extends Spelled {
+
+        Hyphenated(long most, long least) {
+            super(most, least);
+        }
+
+        @Override
+        public int length() {
+            return 36;
+        }
+
+        @Override
+        public char charAt(int index) {
+            return hyphenated(Objects.checkIndex(index, 36));
+        }
+    }
+
+    private static final class Compact extends Spelled {
+
+        Compact(long most, long least) {
+            super(most, least);
+        }
+
+        @Override
+        public int length() {
+            return 32;
+        }
+
+        @Override
+        public char charAt(int index) {
+            return digit(Objects.checkIndex(index, 32));
+        }
+    }
+
+    private static final class Braced extends Spelled {
+
+        Braced(long most, long least) {
+            super(most, least);
+        }
+
+        @Override
+        public int length() {
+            return 38;
+        }
+
+        @Override
+        public char charAt(int index) {
+            Objects.checkIndex(index, 38);
+            return index == 0 ? '{' : index == 37 ? '}' : hyphenated(index - 1);
         }
     }
 
@@ -786,7 +995,7 @@ public final class UuidFormat {
     public interface ReadRefusal {
 
         /**
-         * The exception for the text over {@code [from, to)} of {@code text}, which is not a UUID's 36-character form.
+         * The exception for the text over {@code [from, to)} of {@code text}, which is not of the format's form.
          *
          * @param format the format whose read refused it
          * @param reason what was wrong, as {@link UuidSyntaxException#reason()} says it
@@ -797,18 +1006,22 @@ public final class UuidFormat {
 
         /**
          * The exception for a UUID the format's options refuse: the text over {@code [from, to)} of {@code text} is a
-         * UUID's form, and the UUID it names breaks {@code constraint}, the first option in judging order it breaks. The
-         * text is all of the UUID, and {@code UuidFormat.STANDARD.readUuid(text, from, to)} makes it. The variant and the
+         * UUID's text of the format's form, and the UUID it names breaks {@code constraint}, the first option in judging
+         * order it breaks. The text is all of the UUID, and a format of the same form with no other option makes it,
+         * as {@code UuidFormat.builder().form(format.form()).build().readUuid(text, from, to)}. The variant and the
          * version found are handed whichever option refused, so that a refusal words what it found without reading the
          * text again.
          *
-         * @param format the format whose read refused it, whose {@link UuidFormat#variants()} and
-         *        {@link UuidFormat#versions()} say what it admits
-         * @param variant the UUID's variant, read from the hexadecimal digit at {@code from + 19} of {@code text}, as
-         *        {@link Uuids#variant(java.util.UUID)} answers it and {@link UuidFormat.Builder#variants} takes it; its
-         *        ordinal is not {@link java.util.UUID#variant()}'s number (see {@link UuidVariant})
-         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at {@code from + 14} of
-         *        {@code text}, an index from the text's start as every index of a read is, as
+         * @param format the format whose read refused it, whose {@link UuidFormat#form()}, {@link UuidFormat#variants()}
+         *        and {@link UuidFormat#versions()} say what it reads and admits
+         * @param variant the UUID's variant, read from the first hexadecimal digit of the fourth group, at
+         *        {@code from + 19} of {@code text}, {@code from + 16} under {@link Form#COMPACT} and {@code from + 20}
+         *        under {@link Form#BRACED}, as {@link Uuids#variant(java.util.UUID)} answers it and
+         *        {@link UuidFormat.Builder#variants} takes it; its ordinal is not {@link java.util.UUID#variant()}'s
+         *        number (see {@link UuidVariant})
+         * @param version the four version bits as written, 0 to 15, the first hexadecimal digit of the third group, at
+         *        {@code from + 14} of {@code text}, {@code from + 12} under {@link Form#COMPACT} and {@code from + 15}
+         *        under {@link Form#BRACED}, an index from the text's start as every index of a read is, as
          *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
          *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;
          *        of another variant that answers none
@@ -833,8 +1046,8 @@ public final class UuidFormat {
      * syntax. Each method is handed the text of what the write was asked to write, then the format that refused, then
      * why; it answers the exception to throw, and no value. A write of a {@code String} hands the caller's own text, the
      * same reference. A write of a {@link java.util.UUID} or of its halves hands the library's spelling of it, the text
-     * its write would have written: 36 characters, RFC 9562's form in lower case, the same whatever the format's
-     * options. The spelling is made only when the refusal is to be called, and is a view of the two halves, so that no
+     * its write would have written: the format's form in lower case, the same whatever the format's other options.
+     * The spelling is made only when the refusal is to be called, and is a view of the two halves, so that no
      * {@code String} is made unless the caller makes one. It is called only where a write refuses, and the sink is then as
      * it was. Both methods are required, with no default. An answer of null is thrown, and so is a
      * {@link NullPointerException}.
@@ -852,15 +1065,16 @@ public final class UuidFormat {
         /**
          * The exception for a UUID the format's options refuse, given to be written as a {@code String}, as a
          * {@link java.util.UUID} or as its halves, into a {@link StringBuilder} or a {@code byte[]}, which breaks
-         * {@code constraint}, the first option in judging order it breaks. {@code text} is all of the UUID, 36 characters,
-         * whether it is the caller's own or the library's spelling. The variant and the version found are handed
-         * whichever option refused, as a read's refusal is handed them.
+         * {@code constraint}, the first option in judging order it breaks. {@code text} is all of the UUID, of the
+         * format's form, whether it is the caller's own or the library's spelling. The variant and the version found
+         * are handed whichever option refused, as a read's refusal is handed them.
          *
          * @param format the format whose write refused it
          * @param variant the UUID's variant, as {@link Uuids#variant(java.util.UUID)} answers it and
          *        {@link UuidFormat.Builder#variants} takes it; its ordinal is not {@link java.util.UUID#variant()}'s
          *        number (see {@link UuidVariant})
-         * @param version the four version bits as written, 0 to 15, the hexadecimal digit at index 14 of the text, as
+         * @param version the four version bits as written, 0 to 15, the first hexadecimal digit of the third group, at
+         *        index 14 of the text, 12 under {@link Form#COMPACT} and 15 under {@link Form#BRACED}, as
          *        {@link UuidFormat.Builder#versions} takes a version: handed whatever the variant, and a version only where
          *        {@code variant} is {@link UuidVariant#IETF}, where {@link Uuids#version(java.util.UUID)} answers it;
          *        of another variant that answers none
@@ -878,12 +1092,14 @@ public final class UuidFormat {
     }
 
     /**
-     * The options of a {@link UuidFormat} and its refusals, each unset or the library's until given; an option given
+     * The options of a {@link UuidFormat} and its refusals, each unset, the default form or the library's until given;
+     * an option given
      * twice is the second. A list is the set it holds, so an empty one admits no UUID and is refused, where an unset
      * one admits every UUID.
      */
     public static final class Builder {
 
+        private Form form = Form.HYPHENATED;
         /** Each null where unset. */
         private List<UuidVariant> variants;
         private List<Long> versions;
@@ -891,6 +1107,17 @@ public final class UuidFormat {
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 
         private Builder() {
+        }
+
+        /**
+         * The form read and written: {@link Form#HYPHENATED} unless it is given. Every form admits every UUID, so no
+         * form conflicts with {@code variants} or {@code versions}, and {@link #validate} reports nothing of it.
+         *
+         * @throws NullPointerException if {@code form} is null, naming it
+         */
+        public Builder form(Form form) {
+            this.form = Objects.requireNonNull(form, "form");
+            return this;
         }
 
         /**

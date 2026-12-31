@@ -214,17 +214,21 @@ class HubRunnerTest {
      */
     @Test
     void aCallersWriteRefusalIsHeldToWhatItIsHanded() {
-        Answering answering = new Answering(TEXT, UUID_OF_TEXT);
-        assertEquals(VARIANTS, ((Answered) answering.constraint(TEXT, null, Constraint.VARIANTS, UuidVariant.IETF, 4))
-                .answer);
-        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT, null, Constraint.VARIANTS,
+        Answering answering = new Answering(TEXT, UUID_OF_TEXT, UuidFormat.Form.HYPHENATED);
+        assertEquals(VARIANTS, ((Answered) answering.constraint(TEXT, UuidFormat.STANDARD, Constraint.VARIANTS,
+                UuidVariant.IETF, 4)).answer);
+        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT, UuidFormat.STANDARD, Constraint.VARIANTS,
                 UuidVariant.NCS_COMPATIBLE, 4)).answer), "another variant");
-        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT, null, Constraint.VARIANTS,
+        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT, UuidFormat.STANDARD, Constraint.VARIANTS,
                 UuidVariant.IETF, 5)).answer), "another version");
-        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT.toUpperCase(), null, Constraint.VARIANTS,
-                UuidVariant.IETF, 4)).answer), "another text");
+        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT.toUpperCase(), UuidFormat.STANDARD,
+                Constraint.VARIANTS, UuidVariant.IETF, 4)).answer), "another text");
         assertEquals(Answer.refused(Kind.SYNTAX, "DIGIT", 3),
-                ((Answered) answering.syntax(TEXT, null, Reason.DIGIT, 3)).answer);
+                ((Answered) answering.syntax(TEXT, UuidFormat.STANDARD, Reason.DIGIT, 3)).answer);
+        assertFalse(VARIANTS.equals(((Answered) answering.constraint(TEXT, UuidFormat.BRACED, Constraint.VARIANTS,
+                UuidVariant.IETF, 4)).answer), "a format of another form");
+        assertFalse(Answer.refused(Kind.SYNTAX, "DIGIT", 3).equals(((Answered) answering.syntax(TEXT,
+                UuidFormat.COMPACT, Reason.DIGIT, 3)).answer), "a format of another form");
         assertEquals(UuidVariant.NCS_COMPATIBLE, HubWrites.variantOf(0x7FFF_FFFF_FFFF_FFFFL));
         assertEquals(UuidVariant.IETF, HubWrites.variantOf(0x8000_0000_0000_0000L));
         assertEquals(UuidVariant.IETF, HubWrites.variantOf(0xBFFF_FFFF_FFFF_FFFFL));
@@ -242,7 +246,7 @@ class HubRunnerTest {
         assertFalse(write(VARIANTS, sink -> HubWrites.byCaller(() -> ncs.write(sink, UUID_OF_TEXT))).isEmpty(),
                 "the library's refusal where the caller's was given");
         UuidFormat answering = UuidFormat.builder().variants(UuidVariant.NCS_COMPATIBLE)
-                .writeRefusal(new Answering(TEXT, UUID_OF_TEXT)).build();
+                .writeRefusal(new Answering(TEXT, UUID_OF_TEXT, UuidFormat.Form.HYPHENATED)).build();
         assertEquals(List.of(), write(VARIANTS, sink -> HubWrites.byCaller(() -> answering.write(sink, UUID_OF_TEXT))));
         assertEquals(List.of(), write(Answer.written(TEXT), sink -> HubWrites.byCaller(() -> UuidFormat.STANDARD
                 .write(sink, UUID_OF_TEXT))));
@@ -311,9 +315,9 @@ class HubRunnerTest {
     /** The questions of each shape, by number: a list cut short would let the runner leave one out unseen. */
     @Test
     void eachShapeRequiresItsQuestions() {
-        // The two builds, the four options answered, the 7 raising reads of a text twice and its 8 quiet reads, the
+        // The two builds, the six options answered, the 7 raising reads of a text twice and its 8 quiet reads, the
         // 4 raising reads of octets twice and their 4 quiet reads.
-        int built = 2 + 4;
+        int built = 2 + 6;
         int text = 7 * 2 + 8;
         int octets = 4 * 2 + 4;
         assertEquals(List.of("options: build", "options: build, the other overloads"), HubWrites.required(new Case(
@@ -495,12 +499,12 @@ class HubRunnerTest {
         Case after = refused(null, text, new Refusal("DIGIT", 1, null, false));
         j = judgement();
         new HubVectorsTest.Read("r", text, 0, true, null, () -> {
-            throw new UuidSyntaxException(Reason.DIGIT, 2, 1);
+            throw new UuidSyntaxException(Reason.DIGIT, 2, 1, UuidFormat.Form.HYPHENATED, 2);
         }).judge("s", after, j);
         assertEquals(List.of(), j.differences);
         j = judgement();
         new HubVectorsTest.Read("r", text, 0, true, null, () -> {
-            throw new UuidSyntaxException(Reason.DIGIT, 1, 1);
+            throw new UuidSyntaxException(Reason.DIGIT, 1, 1, UuidFormat.Form.HYPHENATED, 1);
         }).judge("s", after, j);
         assertFalse(j.differences.isEmpty(), "the code-point index taken for the octet index");
     }
@@ -536,14 +540,20 @@ class HubRunnerTest {
         assertFalse(recorded(variants, r -> UuidFormat.builder().versions(7).readRefusal(r).build().readUuid(TEXT))
                 .isEmpty(), "another constraint");
         assertFalse(recorded(variants, r -> {
-            throw r.constraint(TEXT, 0, 36, null, Constraint.VARIANTS, UuidVariant.NCS_COMPATIBLE, 4);
+            throw r.constraint(TEXT, 0, 36, UuidFormat.STANDARD, Constraint.VARIANTS, UuidVariant.NCS_COMPATIBLE, 4);
         }).isEmpty(), "another variant handed");
         assertFalse(recorded(variants, r -> {
-            throw r.constraint(TEXT, 0, 36, null, Constraint.VARIANTS, UuidVariant.IETF, 5);
+            throw r.constraint(TEXT, 0, 36, UuidFormat.STANDARD, Constraint.VARIANTS, UuidVariant.IETF, 5);
         }).isEmpty(), "another version handed");
         assertEquals(List.of(), recorded(variants, r -> {
-            throw r.constraint(TEXT, 0, 36, null, Constraint.VARIANTS, UuidVariant.IETF, 4);
+            throw r.constraint(TEXT, 0, 36, UuidFormat.STANDARD, Constraint.VARIANTS, UuidVariant.IETF, 4);
         }));
+        assertEquals(List.of(), recorded(variants, r -> {
+            throw r.constraint(TEXT, 0, 36, UuidFormat.builder().form(UuidFormat.Form.HYPHENATED).build(),
+                    Constraint.VARIANTS, UuidVariant.IETF, 4);
+        }), "a format given the form the case's is");
+        assertFalse(recorded(digit, r -> UuidFormat.builder().form(UuidFormat.Form.BRACED).readRefusal(r).build()
+                .readUuid("{012345g")).isEmpty(), "a format of another form handed, at the case's reason and index");
         Case accepted = accepted(null, TEXT);
         assertEquals(List.of(), recorded(accepted, r -> UuidFormat.builder().readRefusal(r).build().readUuid(TEXT)));
         assertFalse(recorded(accepted, r -> UUID.randomUUID()).isEmpty(), "another value read");
@@ -662,7 +672,7 @@ class HubRunnerTest {
         assertNamed(some, "o: versions()");
         Judgement j = judgement();
         HubVectorsTest.accessors(j, "o: ", c, given);
-        assertEquals(List.of("o: variants()", "o: versions()"), List.copyOf(j.asked));
+        assertEquals(List.of("o: variants()", "o: versions()", "o: form()"), List.copyOf(j.asked));
     }
 
     private static List<String> accessors(Case c, UuidFormat format) {

@@ -7,20 +7,22 @@ refused text's length in code points is that library's, and this one holds no co
 question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is `java.util.UUID`; the library defines no value type. `UuidFormat`, built by `UuidFormat.builder()`, with
-`UuidFormat.STANDARD` the format of no option, reads RFC 9562's 36-character text and nothing else, from a
-`CharSequence`, whole or over a range, or from the octets of a range of a `byte[]` (`readUuid`, `readValue`,
-`readString`, a `tryRead` beside each, and `isValid`), and writes it into the caller's `StringBuilder` or `byte[]`
-(`write`). It admits only the variants and versions it is given, and refuses the rest with `UuidConstraintException`;
-its builder's `validate` reports every violation of its options to the caller's `UuidOptionRefusal`. A format is not
-generic: the caller's `UuidValue` is given at the read, to `readValue`, and its builder takes a
-`UuidFormat.ReadRefusal` and a `UuidFormat.WriteRefusal`, interfaces nested in it, which answer the exception to
-throw. `Uuids` holds static functions over `UUID` for what it lacks: `toBytes` and `ofBytes` convert the 16 octets;
-`OCTET_ORDER` orders by them; `variant` names the family; `version` reads the version where the variant has one; and
-`unixMillis`, `timestampField` and `timestampInstant` read the time of versions 1, 6 and 7. No function of `Uuids`
-reads or writes the text. `UuidVariant` names the four variant ranges, and `UuidSyntaxException`, with its `Reason`,
-is thrown for text that is not of the form. The two exceptions are every subtype of the sealed `UuidParserException`,
-so a caller's switch over it needs no default. The scope is parse, format and inspect: no version is generated, so
-there is no clock, no randomness and no hashing, and adding any is a change of scope that starts at the hub.
+`UuidFormat.STANDARD` the format of no option, reads one form of a UUID's text and nothing else, from a `CharSequence`,
+whole or over a range, or from the octets of a range of a `byte[]` (`readUuid`, `readValue`, `readString`, a `tryRead`
+beside each, and `isValid`), and writes it into the caller's `StringBuilder` or `byte[]` (`write`). The form is its
+option `form`, a `UuidFormat.Form`: `HYPHENATED`, RFC 9562's 36 characters, where none is given; `COMPACT`, the 32
+digits; or `BRACED`, the 36 characters inside braces. `UuidFormat.COMPACT` and `UuidFormat.BRACED` are the formats of
+those forms and no other option. It admits only the variants and versions it is given, and refuses the rest with
+`UuidConstraintException`; its builder's `validate` reports every violation of its options to the caller's
+`UuidOptionRefusal`. A format is not generic: the caller's `UuidValue` is given at the read, to `readValue`, and its
+builder takes a `UuidFormat.ReadRefusal` and a `UuidFormat.WriteRefusal`, interfaces nested in it, which answer the
+exception to throw. `Uuids` holds static functions over `UUID` for what it lacks: `toBytes` and `ofBytes` convert the 16
+octets; `OCTET_ORDER` orders by them; `variant` names the family; `version` reads the version where the variant has one;
+and `unixMillis`, `timestampField` and `timestampInstant` read the time of versions 1, 6 and 7. No function of `Uuids`
+reads or writes the text. `UuidVariant` names the four variant ranges, and `UuidSyntaxException`, with its `Reason`, is
+thrown for text that is not of the form. The two exceptions are every subtype of the sealed `UuidParserException`, so a
+caller's switch over it needs no default. The scope is parse, format and inspect: no version is generated, so there is
+no clock, no randomness and no hashing, and adding any is a change of scope that starts at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -204,9 +206,11 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `Character.digit`, which takes the digits of every script (`ParseTest`, the U+FF11, U+0661 and U+FF41 cases). The
   character next to each range is refused: `:`, `@`, U+0060, `g` and `G` (`ParseTest`, the cases not hexadecimal).
 - A read judges each character, left to right, before the length, and reports the first out of place. `LENGTH`
-  only when every character up to the 36th is as required, at the end of a text that is short and at index 36, the
-  37th character, of one that is long. So `1-2-3-4-5` is `DIGIT` at index 1, and text that starts with a brace or with
-  `urn:uuid:` is `DIGIT` at index 0 (`ParseTest`, the cases of forms other software writes and of the length).
+  only when every character up to the form's last is as required, at the end of a text that is short and at the
+  form's length, 36, 32 or 38, of one that is long. So `1-2-3-4-5` is `DIGIT` at index 1, and text that starts with a
+  brace or with `urn:uuid:` is `DIGIT` at index 0 under `HYPHENATED` (`ParseTest`, the cases of forms other software
+  writes and of the length); under `BRACED` a text with its closing brace missing is `LENGTH` at 37
+  (`FormTest.eachFormRefusesTheTextOfEachOther`).
   Every character before the index is ASCII, so the reason and index agree with a port whose strings count code
   points or octets. Judging the length first would make 35 ASCII characters and one outside the Basic Multilingual
   Plane, 37 chars and 36 code points, `LENGTH` here and `DIGIT` in such a port
@@ -217,13 +221,20 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   the start of the sequence or array given, not of the range (`CharSequenceInputTest`
   `aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`, `HubVectorsTest`, which reads every case inside a larger
   buffer).
-- A hyphen where a digit belongs is `DIGIT`, and anything but a hyphen at index 8, 13, 18 or 23 is `SEPARATOR`, a
-  digit there and U+2010 HYPHEN included. So a group short or long is refused at the hyphen or digit found where the
-  other belongs (`ParseTest`, the cases of a hyphen missing or elsewhere and of a group short or long).
-- Every form reads the exact 36-character form on a fast path, and anything else falls to the scan of one character
-  at a time, which alone names a refusal. The two must agree on every input: the same value, or the same reason and
-  index (`ExactFormOracleTest`, every single-character change of valid texts, wrong lengths, ranges and every kind of
-  input). `UUID.fromString` is never the fast path: off its own fast path it is lenient.
+- A hyphen or a brace where a digit belongs is `DIGIT`, and anything but the form's own character in a place that
+  holds no digit is `SEPARATOR`: anything but a hyphen at index 8, 13, 18 or 23 of `HYPHENATED`, a digit there and
+  U+2010 HYPHEN included, and anything but `{` at 0, a hyphen at 9, 14, 19 or 24, or `}` at 37 of `BRACED`. Every
+  place of `COMPACT` holds a digit, so it never refuses for `SEPARATOR`. So a group short or long is refused at the
+  hyphen or digit found where the other belongs (`ParseTest`, the cases of a hyphen missing or elsewhere and of a group
+  short or long; `FormTest.eachFormRefusesTheTextOfEachOther`), and a text of one form is refused by a format of
+  another (the suite's `uuid-compact` and `uuid-braced` cases).
+- Every read takes its format's exact form on a fast path, and anything else falls to the scan of one character at a
+  time, which alone names a refusal. The two must agree on every input under every form: the same value, or the same
+  reason and index (`ExactFormOracleTest`, every single-character change of valid texts of each form, wrong lengths,
+  texts of each form under each other, ranges and every kind of input). The hyphenated text is read in the one read as
+  it is where it is the only form, and the other two by a method of their own, so that the read stays small enough for
+  the compiler to inline into each entry point. `UUID.fromString` is never the fast path: off its own fast path it is
+  lenient.
 - A character of a text is read by `UuidFormat.charAt`, never by the sequence's own method, which is an interface call in
   a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).
@@ -232,7 +243,9 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   where it refuses without throwing, but for the view of the octets where a caller's own refusal is handed octets:
   each is held exactly, against the same objects built by the test, and a thrown refusal to the README's figure as a
   ceiling, since a figure guards against a regression and a JDK that allocates less has made none
-  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). The
+  (`UuidParseAllocationTest`, run by `parseAllocation`; the README's table and the test change together). Each other
+  form allocates what `HYPHENATED` does for the same read, write and refusal
+  (`UuidParseAllocationTest.eachOtherFormAsTheHyphenated`). The
   figures are of one object layout, which `parseAllocation` sets, since JDK 27's default is compact object headers and
   24 takes the flag only as experimental; and a thrown refusal's of a stack made up to a fixed depth
   (`AllocationProbe.CALLER_DEPTH`), since its stack trace grows with the caller's and the runner's differs. A
@@ -251,8 +264,10 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `CallerFunctionsTest.aRefusalsAnswerIsWhatTheReadThrows`, `FormatTest`
   `theWriteRefusalIsHandedWhatWasWrittenAsTextThenTheFormatAndItsAnswerIsThrown`). A read's refusal is handed the very
   sequence the read was given (`FormatTest.aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven`); a refused write of
-  a value hands the library's spelling of it, its lower-case text, made only then
-  (`FormatTest.theSpellingOfARefusedUuidIsItsLowerCaseText`, `UuidParseAllocationTest`).
+  a value hands the library's spelling of it, its lower-case text in the format's form, made only then
+  (`FormatTest.theSpellingOfARefusedUuidIsItsLowerCaseText`, `FormTest`
+  `theSpellingHandedIsTheFormsTextCharacterByCharacter`, `UuidParseAllocationTest`). The spelling of each form is a
+  subclass holding the two halves alone, so that every form's costs what the hyphenated one does.
 - **A caller's constraint refusal is handed the variant and the version found**, after the constraint and whichever
   option refused: a `UuidVariant`, and a `long` of the four version bits as written, 0 to 15, handed whatever the
   variant and a version only in `IETF`. Both are read from the halves in hand, so a refused read or write allocates
@@ -266,7 +281,13 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
 - A value a format reads is one that format writes, and `isWritable` is true exactly where a write succeeds
   (`FormatTest.everyValueAReadAnswersIsOneTheSameFormatWrites`, `HubVectorsTest`). An accessor answers the option as
   given, and empty where it was not set
-  (`ConfigurableFormatTest.theAccessorsAnswerTheOptionsAsGivenEmptyWhereUnsetAndUnmodifiable`). Each host type has
+  (`ConfigurableFormatTest.theAccessorsAnswerTheOptionsAsGivenEmptyWhereUnsetAndUnmodifiable`); `form()`, whose option
+  has a default, answers the form in force, `HYPHENATED` where none was given, and a null form is refused by the
+  builder (`FormTest.theAccessorAnswersTheFormInForceAndEachConstantIsOfItsForm`,
+  `aNullFormIsRefusedAtTheBuilderNamingItAndTheBuilderKeepsItsForm`). The format of no option answers every text as
+  the format of `HYPHENATED` does (`FormTest.theFormatOfNoOptionIsTheHyphenatedOne`), and a value's own text,
+  `UUID.toString()`, is the JDK's whatever form it was read from
+  (`FormTest.eachFormReadsToTheSameValueWhoseOwnTextIsTheJdksAndWritesItsOwnForm`). Each host type has
   one read and one write in each plain shape a tie finds by signature
   (`FormatSurfaceTest.eachHostTypeHasOneReadAndOneWriteInEachPlainShape`).
 - A configured format judges the variant before the version, and `versions` refuses every UUID of a variant other
@@ -310,14 +331,14 @@ Each is easy to break silently; the test that holds it is named. The hub's suite
   `ConversionTest.anArrayTooShortFromTheOffsetIsRefusedAndNothingIsWritten`).
 - Every case of the hub's suite runs through `UuidFormat`'s reads and writes (`HubVectorsTest`): a `value`, the value
   read and the value a text refused for an option reads again with none, each through every write and check of the
-  format of the case's options, with the library's refusal and a caller's, and the plain writes, `UUID.toString` and
-  `UuidFormat.STANDARD`'s, of a case of no options alone; an accepted case's `written` read back as the value read,
-  by the format of its options and by `UuidFormat.STANDARD` where it has none; each text through every read, a read
-  of the text held to the text as given; and the options each format built answers. Every question a case's shape
-  asks is told to its judgement by name, and a question left out is the reader's fault (`HubRunnerTest`). Its write
-  appends the text its read gives back as the same value, and refuses what that read would refuse, appending nothing
-  then (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
-  `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`),
-  and a caller outside the package binds a field's type to exact method handles on it by signature
-  (`tie.TsonTieTest`).
+  format of the case's form and options, with the library's refusal and a caller's, and the plain writes,
+  `UUID.toString` and those of the constant of the case's form, `UuidFormat.STANDARD`, `COMPACT` or `BRACED`, of a case
+  of no options alone; an accepted case's `written` read back as the value read, by the format of its options and by the
+  constant of its form where it has none; each text through every read, a read of the text held to the text as given;
+  and the options and the form each format built answers, and the form each caller's refusal is handed. Every question a
+  case's shape asks is told to its judgement by name, and a question left out is the reader's fault (`HubRunnerTest`).
+  Its write appends the text its read gives back as the same value, and refuses what that read would refuse, appending
+  nothing then (`FormatTest`). `isValid` and each `tryRead` call neither refusal (`FormatTest`
+  `theQuietFormsCallNeitherRefusalAndMakeNoException`). Its surface is the one its rule makes (`FormatSurfaceTest`), and
+  a caller outside the package binds a field's type to exact method handles on it by signature (`tie.TsonTieTest`).
 - Java 21: no language feature or API newer than 21. The build compiles with `--release 21`, which enforces it.

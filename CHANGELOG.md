@@ -22,6 +22,20 @@ An experiment for ltr8-io/ltr8-io-standards#99, not for release. What changes fo
     and a `long` of the four version bits as written, 0 to 15, handed whatever the variant and a version only in the
     variant `IETF`. A read's are handed the range besides. A write of a `UUID` or of its halves hands its lower-case
     text. `throwing()` answers the library's own exceptions, the default, which hold nothing of the UUID.
+- Added: the option `form` of `UuidFormat`, a `UuidFormat.Form`, which picks the text a format reads and writes:
+  `HYPHENATED`, RFC 9562's 36 characters, where it is not given; `COMPACT`, the same 32 digits with no hyphen; and
+  `BRACED`, the 36 characters inside `{` and `}`, 38 in all (ltr8-io/ltr8-uuid#62). `UuidFormat.Builder.form` sets
+  it, and refuses a null; `form()` answers the form in force; `UuidFormat.COMPACT` and `UuidFormat.BRACED` are the
+  formats of those forms and no other option.
+  - A format reads its own form alone, the digits in either case, and writes it in lower case. Every read, quiet
+    form, check and write is of the form: a write into a `byte[]` writes 32, 36 or 38 octets and answers the index
+    after them, and a refused write of a value hands its refusal the form's text.
+  - No reason is added. `SEPARATOR` is widened to a character other than the form's own in any place that holds no
+    digit: under `BRACED`, a character other than `{` at 0 or `}` at 37 too. Under `COMPACT` no text is refused for
+    it. `LENGTH` is at the end of a shorter text and at 32, 36 or 38 of a longer one, so under `BRACED` a missing
+    closing brace is `LENGTH` at 37.
+  - The format of no option, `UuidFormat.STANDARD` among them, answers every text as before, and the value and its
+    own text, `UUID.toString()`, are the same whatever form a UUID was read from.
 - Removed: `UuidParser`, with `UuidParser.ANY` and `UuidParser.Builder`; `UuidRefusal`, with `of`, `throwing`,
   `SyntaxFunction` and `ConstraintFunction`; and the functions of `Uuids` that read or wrote the text: `parse`,
   `tryParse` and `isValid` of each input, both `writeText` and `parser()`. The README's "What was removed" names

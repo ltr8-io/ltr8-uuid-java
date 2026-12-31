@@ -17,8 +17,8 @@ package io.ltr8.uuid;
 
 /**
  * Thrown by {@link UuidFormat.ReadRefusal#throwing()} and {@link UuidFormat.WriteRefusal#throwing()}, a
- * {@link UuidFormat}'s refusals unless it is given others, when the text is not a UUID's 36-character form, and by
- * nothing else.
+ * {@link UuidFormat}'s refusals unless it is given others, when the text is not of the format's form, and by nothing
+ * else.
  * {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every port of this
  * library; the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to
  * log</b>: its message states the reason, the index and the text's length, counted in code points, each maximal
@@ -35,22 +35,25 @@ public final class UuidSyntaxException extends UuidParserException {
     public enum Reason {
 
         /**
-         * Every character the text has, up to the 36th, is as the form requires, but there are fewer than 36 or
-         * more. The index is of the 37th character where there are more, and the end of the text where there are
-         * fewer, both into the sequence given.
+         * Every character the text has, up to the form's last, is as the form requires, but there are fewer than the
+         * form's length, 36, 32 or 38, or more. The index is of the character after the form's last where there are
+         * more, and the end of the text where there are fewer, both into the sequence given.
          */
         LENGTH,
 
         /**
-         * A character other than a hyphen where a hyphen belongs: the text's 9th, 14th, 19th or 24th character. Every
-         * character before it is as the form requires.
+         * A character other than the form's own in a place that holds no digit: other than a hyphen at the 9th, 14th,
+         * 19th or 24th character of {@link UuidFormat.Form#HYPHENATED}; other than <code>&#123;</code> at the first,
+         * a hyphen at the 10th, 15th, 20th or 25th, or <code>&#125;</code> at the 38th, of
+         * {@link UuidFormat.Form#BRACED}. Every place of {@link UuidFormat.Form#COMPACT} holds a digit, so it is never
+         * refused for this. Every character before it is as the form requires.
          */
         SEPARATOR,
 
         /**
          * A character where a hexadecimal digit belongs that is not one of {@code 0}-{@code 9}, {@code a}-{@code f}
-         * or {@code A}-{@code F}: a hyphen out of place, and a digit of any other script, are refused as this. Every
-         * character before it is as the form requires.
+         * or {@code A}-{@code F}: a hyphen or a brace out of place, and a digit of any other script, are refused as
+         * this. Every character before it is as the form requires.
          */
         DIGIT
     }
@@ -58,9 +61,12 @@ public final class UuidSyntaxException extends UuidParserException {
     private final Reason reason;
     private final int index;
 
-    /** Of a text of {@code length} code points, a count {@link Reason#LENGTH} alone words. */
-    UuidSyntaxException(Reason reason, int index, int length) {
-        super(message(reason, index, length));
+    /**
+     * Of a text of {@code length} code points, a count {@link Reason#LENGTH} alone words, read in {@code form}, whose
+     * place {@code at}, from the start of its text, is the one refused.
+     */
+    UuidSyntaxException(Reason reason, int index, int length, UuidFormat.Form form, int at) {
+        super(message(reason, index, length, form, at));
         this.reason = reason;
         this.index = index;
     }
@@ -80,11 +86,11 @@ public final class UuidSyntaxException extends UuidParserException {
         return index;
     }
 
-    private static String message(Reason reason, int index, int length) {
+    private static String message(Reason reason, int index, int length, UuidFormat.Form form, int at) {
         return switch (reason) {
-            case SEPARATOR -> "expected '-' at index " + index;
+            case SEPARATOR -> "expected '" + UuidFormat.place(form, at) + "' at index " + index;
             case DIGIT -> "expected a hexadecimal digit at index " + index;
-            case LENGTH -> "expected 36 characters, found " + length;
+            case LENGTH -> "expected " + form.length + " characters, found " + length;
         };
     }
 }
