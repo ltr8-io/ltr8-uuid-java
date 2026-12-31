@@ -8,15 +8,16 @@ It is the Java port of the ltr8-uuid project, one library in several languages, 
 [ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). The documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
-The value is `java.util.UUID`, and this library defines no UUID type of its own. `UUID` is immutable, is equal by
-its 128 bits and holds any 128 bits, so a type of this library's would carry nothing more, and would cost a conversion
-wherever it met code that uses `UUID`. The text is read and written by a `UuidFormat`: strictly to the RFC, from a
-`CharSequence`, whole or over a range, or from a range of octets, and into the caller's `StringBuilder` or `byte[]`. A
-format admits only the variants and versions it is given, and a caller can decide what a read builds and what it
-throws for a refusal. What the library adds over `UUID` itself are functions in the class `Uuids`, for what `UUID`
-lacks or answers otherwise: the 16 octets both ways; their order; the variant as a family; the version where the
-variant gives one; and the time of every time-based version. It makes no UUID: there is no clock, no randomness and no
-hashing here, so no version is generated (see [What is not covered](#what-is-not-covered)).
+The value is `java.util.UUID`, and this library defines no UUID type of its own. `UUID` is immutable, is equal by its
+128 bits and holds any 128 bits, so a type of this library's would carry nothing more, and would cost a conversion
+wherever it met code that uses `UUID`. The text is read and written by a `UuidFormat`: strictly, in RFC 9562's form or
+in the compact or braced form a caller chooses, from a `CharSequence`, whole or over a range, or from a range of octets,
+and into the caller's `StringBuilder` or `byte[]`. A format admits only the variants and versions it is given, and a
+caller can decide what a read builds and what it throws for a refusal. What the library adds over `UUID` itself are
+functions in the class `Uuids`, for what `UUID` lacks or answers otherwise: the 16 octets both ways; their order; the
+variant as a family; the version where the variant gives one; and the time of every time-based version. It makes no
+UUID: there is no clock, no randomness and no hashing here, so no version is generated (see [What is not
+covered](#what-is-not-covered)).
 
 ## Requirements
 
@@ -64,7 +65,17 @@ Uuids.OCTET_ORDER.compare(high, low);      // 1: the order of the octets and of 
 new TreeSet<UUID>(Uuids.OCTET_ORDER);      // a set that iterates in that order
 ```
 
-Text in any other form is refused when it is read:
+A format of the form `COMPACT` or `BRACED` reads and writes that form, and that alone:
+
+```java
+UuidFormat.COMPACT.readUuid("017F22E279B07CC398C4DC0C0C07398F");         // the same UUID as id above
+UuidFormat.BRACED.readUuid("{017f22e2-79b0-7cc3-98c4-dc0c0c07398f}");    // and again
+StringBuilder out = new StringBuilder();
+UuidFormat.BRACED.write(out, id);        // {017f22e2-79b0-7cc3-98c4-dc0c0c07398f}
+UuidFormat.BRACED.isValid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");    // false: a braced format reads braces
+```
+
+Text in any other form than the format's is refused when it is read, the braced text by `STANDARD` among it:
 
 ```java
 try {
@@ -80,12 +91,30 @@ UuidFormat.STANDARD.isValid("017f22e2-79b0-7cc3-98c4-dc0c0c07398f");         // 
 
 ## What it reads, and what it refuses
 
-The text is RFC 9562's one form: exactly 36 characters, groups of 8, 4, 4, 4 and 12 hexadecimal digits in either
-case, separated by single hyphens. Braces, a `urn:uuid:` prefix, the digits without hyphens, a space before or
-after, a group shorter or longer than its place, and a digit of another script are refused with a
-`UuidSyntaxException` naming the first character out of place, or for a text whose every character up to the 36th
-is in place, `LENGTH` at its 37th character or at the end of a text that is short. `UUID.fromString` accepts some of
-those, `1-2-3-4-5` among them.
+A format reads one form of the text, its option `form`, a `UuidFormat.Form`, and nothing else:
+
+| Form | The text | Length | Example |
+|---|---|---:|---|
+| `HYPHENATED`, the default | RFC 9562's: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by single hyphens | 36 | `f81d4fae-7dec-11d0-a765-00a0c91e6bf6` |
+| `COMPACT` | the same 32 digits with no hyphen | 32 | `f81d4fae7dec11d0a76500a0c91e6bf6` |
+| `BRACED` | the 36 characters inside `{` and `}`, Microsoft's curly braced GUID string (MS-DTYP section 2.3.4.3) | 38 | `{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}` |
+
+The digits are read in either case. A text of another form, a `urn:uuid:` prefix, a space before or after, a group
+shorter or longer than its place, and a digit of another script are refused with a `UuidSyntaxException` naming the
+first character out of place: `DIGIT` where a digit belongs, a hyphen or a brace among what is refused there, and
+`SEPARATOR` where the form holds a hyphen or a brace and has something else. Under `COMPACT` every place holds a
+digit, so it never refuses for `SEPARATOR`. A text whose every character up to the form's last is in place is
+refused for `LENGTH`, at the end of a text that is short and at the form's length, 36, 32 or 38, of one that is long.
+So the hyphenated format refuses the 32 digits for `SEPARATOR` at 8 and a braced text for `DIGIT` at 0; the compact
+format refuses the 36 characters for `DIGIT` at 8; and the braced format refuses a text with no braces for
+`SEPARATOR` at 0, one whose closing brace is missing for `LENGTH` at 37, and a 13th digit in the last group for
+`SEPARATOR` at 37, the closing brace's place. The index counts from the start of the text, a brace included, so a
+digit's index is one more under `BRACED` than under `HYPHENATED`. `UUID.fromString` accepts some of those texts,
+`1-2-3-4-5` among them.
+
+The value is the same `UUID` whatever form it was read from, and its own text, `UUID.toString()`, is the JDK's: the
+hyphenated form in lower case. A form is of the text alone: the 16 octets are RFC 9562's under every form, the most
+significant first, and a braced text does not make them the little-endian fields of MS-DTYP's GUID packet.
 
 Every refusal of a read is a `UuidParserException`, a sealed class that permits `UuidSyntaxException`, for text not
 of the form, and `UuidConstraintException`, for a UUID a format's options refuse. A caller catches the one type and
@@ -115,10 +144,11 @@ Microsoft's mixed-endian GUID order, which reverses the octets of each of the fi
 ## The format
 
 `UuidFormat` reads a UUID's text and writes it under one set of options, from one object. `UuidFormat.builder()`
-takes the options `variants` and `versions`, and two refusals, `readRefusal` and `writeRefusal`, each of which answers
-the exception to throw and never a value; the library's own are the default. `UuidFormat.STANDARD` is the format of no
-option set. A format is immutable and not generic, and safe to share between threads where its two refusals are, as
-the library's own are.
+takes the options `form`, `variants` and `versions`, and two refusals, `readRefusal` and `writeRefusal`, each of which
+answers the exception to throw and never a value; the library's own are the default. `UuidFormat.STANDARD` is the
+format of no option set, whose form is `HYPHENATED`; `UuidFormat.COMPACT` and `UuidFormat.BRACED` are the formats of
+those forms and no other option. A format is immutable and not generic, and safe to share between threads where its two
+refusals are, as the library's own are.
 
 ```java
 UuidFormat v7 = UuidFormat.builder().versions(7).build();
@@ -133,12 +163,24 @@ StringBuilder out = new StringBuilder();
 v7.write(out, id);                                                   // 017f22e2-79b0-7cc3-98c4-dc0c0c07398f
 v7.write(out, most, least);                                          // the halves a value function is handed
 v7.write(out, "017F22E2-79B0-7CC3-98C4-DC0C0C07398F");               // judged as readString judges it, as given
-int end = v7.write(bytes, at, id);                                   // 36 octets at `at`
+int end = v7.write(bytes, at, id);                                   // 36 octets at `at`, and the index after
 v7.isWritable(id);                                                   // true: a write would not refuse
 
 end = Uuids.toBytes(id, bytes, end);                                 // the 16 octets at `end`
 UUID again = Uuids.ofBytes(bytes, end - 16);
+
+UuidFormat braced = UuidFormat.builder().form(UuidFormat.Form.BRACED).versions(7).build();
+braced.readUuid("{017F22E2-79B0-7CC3-98C4-DC0C0C07398F}");          // the same UUID as id
+braced.write(out, id);                                               // {017f22e2-79b0-7cc3-98c4-dc0c0c07398f}
+end = braced.write(bytes, at, id);                                   // 38 octets at `at`: end is at + 38
+braced.form();                                                       // BRACED
 ```
+
+The form is a named value, one of three, and `HYPHENATED` where it is not given; `form()` answers the form in force. A
+null form is refused by the builder's `form` with a `NullPointerException` naming it. Every form admits every UUID, so
+no form conflicts with `variants` or `versions`, and `validate` reports nothing of it. Every read and write of a format
+is of its form: each read, quiet form and check, and each write, of a `UUID`, of its halves, of a `String` and into a
+`byte[]`, whose length is the form's.
 
 Each read is named for what it answers: `readUuid`, a `UUID`; `readString`, the text as given; and `readValue`, what
 the caller's `UuidValue` makes of the two halves, given at the read and called once, after the options are judged, and
@@ -148,14 +190,14 @@ Each read takes a whole `CharSequence`, a range `(text, from, to)` of one, or a 
 has a `tryRead` beside it that answers empty in place of refusing. `isValid` is true exactly where the read would
 answer. Neither the quiet forms nor `isValid` call a refusal or make an exception.
 
-A write appends the text that the same format's read gives back as the same value: RFC 9562's form in lower case, as
-`UUID.toString()` writes it. It refuses a UUID the options refuse, through the `WriteRefusal`, and appends nothing
-then. `isWritable`, of a `UUID`, of its halves or of a text, is true exactly where a write would succeed; it calls no
-refusal and allocates nothing. Of a text it is true exactly where `isValid` is, since a text is written where it is
-read. A write of a `String` appends it as given where `readString` reads it, and refuses it with the reason and index,
-or the constraint, that the read gives. Every 128 bits have a text, so no value is refused for want of one. A write
-into a `byte[]` returns the index after what it wrote, and refuses an array too short from the offset with an
-`IndexOutOfBoundsException` before judging or writing anything; a `StringBuilder` grows.
+A write appends the text that the same format's read gives back as the same value: its form in lower case, which under
+`HYPHENATED` is what `UUID.toString()` writes. It refuses a UUID the options refuse, through the `WriteRefusal`, and
+appends nothing then. `isWritable`, of a `UUID`, of its halves or of a text, is true exactly where a write would
+succeed; it calls no refusal and allocates nothing. Of a text it is true exactly where `isValid` is, since a text is
+written where it is read. A write of a `String` appends it as given where `readString` reads it, and refuses it with the
+reason and index, or the constraint, that the read gives. Every 128 bits have a text, so no value is refused for want of
+one. A write into a `byte[]` returns the index after what it wrote, and refuses an array too short from the offset with
+an `IndexOutOfBoundsException` before judging or writing anything; a `StringBuilder` grows.
 
 "The same value" is the same 128 bits: an equal `UUID`, the same two halves, or for a `String` the same text. The
 one spelling a write chooses is lower case; the read takes either case, and a `String` written is kept in the case it
@@ -193,8 +235,9 @@ a class that implements the refusals of two ltr8 libraries imports both; the res
 `UuidOptionRefusal`, the builder's, is the library's own name and stays where it is.
 
 Each refusal is handed the text of what was read or written first, then the format that refused, so that one
-refusal given to several formats reads their options back, then why. It is handed no value: a UUID's text is all of
-it, 36 characters, and `UuidFormat.STANDARD.readUuid` of it makes the UUID where a caller wants one. A constraint
+refusal given to several formats reads their form and options back, then why. It is handed no value: a UUID's text is
+all of it, in the format's form, and a format of that form with no other option,
+`UuidFormat.builder().form(format.form()).build()`, reads the UUID from it where a caller wants one. A constraint
 refusal is handed, after the constraint, what was found, whichever option refused: the variant, a `UuidVariant` as
 `Uuids.variant` answers it and the builder's `variants` takes it, and the version, a `long` of the four version bits
 as written, 0 to 15, as the builder's `versions` takes a version. The four bits are handed whatever the variant, and
@@ -213,9 +256,10 @@ The library's own `UuidConstraintException` is not handed them, and holds the co
 
 A read's refusal is handed the very sequence the read was given, the same reference, with the range, so a caller may
 know its call by it. A write of a `String` hands that `String`. A write of a `UUID` or of its halves hands the
-library's spelling, the text the write would have written: RFC 9562's form in lower case, the same whatever the
-format's options, as a view of 36 characters over the two halves, made only when the refusal is to be called. It costs
-32 bytes, and no `String` is made unless the caller asks one of it.
+library's spelling, the text the write would have written: the format's form in lower case, the same whatever its
+other options, as a view of its 36, 32 or 38 characters over the two halves, made only when the refusal is to be
+called. It costs 32 bytes under every form, and no `String` is made unless the caller asks one of it. A write's syntax
+refusal of a `String` names the index the read gives into it.
 
 An index is into the text from its start, not into the range. A read of octets hands a view of the caller's array, a
 `CharSequence` whose every character is the octet of its value, so a range and an index into it are a range and an
@@ -252,6 +296,7 @@ UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && le
 | Task                                   | Member                                                                                     |
 |----------------------------------------|--------------------------------------------------------------------------------------------|
 | Read a UUID's text                     | `UuidFormat.readUuid`, throwing `UuidSyntaxException`; `tryReadUuid`, `isValid`             |
+| Read and write the 32 digits, or braces | `UuidFormat.Builder.form(UuidFormat.Form)`; `UuidFormat.COMPACT`, `UuidFormat.BRACED`; `form()` |
 | Read the text as given, judged         | `UuidFormat.readString`, `tryReadString`                                                   |
 | Read into the caller's type            | `UuidFormat.readValue(text, UuidValue)`, `tryReadValue`                                    |
 | Read a range, or octets                | each of those over `(CharSequence, from, to)` and over `(byte[], from, to)`                |
@@ -274,7 +319,8 @@ UUID read = UuidFormat.STANDARD.readValue(text, (most, least) -> most == 0 && le
 
 `Uuids` is a class of static members and is never instantiated. `UuidVariant` has one constant for each of the four
 families a UUID's layout can belong to: `NCS_COMPATIBLE`, `IETF`, `MICROSOFT_COMPATIBLE` and `RESERVED_FUTURE`.
-`UuidSyntaxException.Reason` has three: `LENGTH`, `SEPARATOR` and `DIGIT`. `UuidConstraintException.Constraint` has
+`UuidSyntaxException.Reason` has three: `LENGTH`, `SEPARATOR` and `DIGIT`. `UuidFormat.Form` has three:
+`HYPHENATED`, `COMPACT` and `BRACED`. `UuidConstraintException.Constraint` has
 two, `VARIANTS` and `VERSIONS`, and `UuidOptionRefusal` names an option (`Option`) and what is wrong with it
 (`Violation`: `EMPTY`, `OUT_OF_RANGE`, `CONFLICT`). `UuidValue`, `UuidFormat.ReadRefusal`,
 `UuidFormat.WriteRefusal` and `UuidOptionRefusal` are the caller's functions.
@@ -316,9 +362,11 @@ throws. A caller that wants a value for a refused text calls `tryReadValue` and 
 
 ## Conformance to RFC 9562
 
-- **The text is the RFC's one form.** 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by
-  single hyphens, the digits in upper case, lower case or both. Nothing else is accepted. `UUID.toString()` and
-  `UuidFormat.write` write the same form in lower case.
+- **The text is the RFC's one form, by default.** 36 characters: groups of 8, 4, 4, 4 and 12 hexadecimal digits,
+  separated by single hyphens, the digits in upper case, lower case or both. Nothing else is accepted by a format of
+  no form given. `UUID.toString()` and `UuidFormat.write` write the same form in lower case. The forms `COMPACT` and
+  `BRACED` are this library's own, which the RFC does not state: the 32 digits alone, and the 36 characters inside
+  braces as MS-DTYP section 2.3.4.3 writes a GUID.
 - **The octets are in network order**, the most significant first, which is the order the RFC sets for every field
   and the order of the digits in the text.
 - **The variant is read from the leading bits of the ninth octet**, the first digit of the fourth group: `0` to `7`
@@ -340,19 +388,19 @@ throws. A caller that wants a value for a refused text calls `tryReadValue` and 
 ## Rules a newcomer meets
 
 - **Read with `UuidFormat`, never `UUID.fromString`.** `UUID.fromString` takes text the RFC does not:
-  `UUID.fromString("1-2-3-4-5")` is `00000001-0002-0003-0004-000000000005`. `UuidFormat.readUuid` is strict: braces
-  (`{...}`), a `urn:uuid:` prefix, the 32 digits without hyphens, a space or line break before or after, and a group
+  `UUID.fromString("1-2-3-4-5")` is `00000001-0002-0003-0004-000000000005`. `UuidFormat.readUuid` is strict: a text
+  of another form than the format's, a `urn:uuid:` prefix, a space or line break before or after, and a group
   shorter or longer than its place are all refused. A digit is ASCII `0`-`9`, `a`-`f` or `A`-`F` and nothing else:
   FULLWIDTH DIGIT ONE (U+FF11) and ARABIC-INDIC DIGIT ONE (U+0661), which `Character.digit` takes as digits, are
   refused.
-- **Refusals are unchecked.** `UuidSyntaxException` and `UuidConstraintException` extend `UuidParserException`, a
-  sealed `IllegalArgumentException`. The characters are judged left to right, and the first one out of place is reported:
-  `SEPARATOR` where a hyphen belongs (index 8, 13, 18 or 23) and something else is there, `DIGIT` where a hexadecimal
-  digit belongs and something else, a hyphen included, is there. Only when every character up to the 36th is as
-  required is the length judged, and refused as `LENGTH` at the end of a text shorter than 36 characters, or at index
-  36, the 37th character, of a longer one. Every character before the index is ASCII, so the index is the same whether
-  a language counts UTF-16 units, code points or UTF-8 octets, and the reason and index are the same in every port of
-  this library. The message is for reading and may change.
+- **Refusals are unchecked.** `UuidSyntaxException` and `UuidConstraintException` extend `UuidParserException`, a sealed
+  `IllegalArgumentException`. The characters are judged left to right, and the first one out of place is reported:
+  `SEPARATOR` where a hyphen belongs (index 8, 13, 18 or 23 of the hyphenated form) or a brace, and something else is
+  there, `DIGIT` where a hexadecimal digit belongs and something else, a hyphen or a brace included, is there. Only when
+  every character up to the form's last is as required is the length judged, and refused as `LENGTH` at the end of a
+  text that is short, or at the form's length, the character after its last, of a longer one. Every character before the
+  index is ASCII, so the index is the same whether a language counts UTF-16 units, code points or UTF-8 octets, and the
+  reason and index are the same in every port of this library. The message is for reading and may change.
 - **A refusal holds nothing of the text, and is safe to log.** Its message states the reason, the index and the
   text's length, and quotes nothing; no accessor answers the text or the UUID it names, and it has no cause. A length
   refused is counted in code points, and of octets in the characters UTF-8 decodes them to, each maximal subpart of a
@@ -360,7 +408,7 @@ throws. A caller that wants a value for a refused text calls `tryReadValue` and 
   ltr8-unicode-units' `io.ltr8.unicode.units.Quote`, and one that wants the UUID an option refused gives the format a
   `ReadRefusal`, whose `constraint` is handed its text.
 - **Write with `UUID.toString()`**, or with `UuidFormat.write` into a buffer of your own, which give the RFC's form in
-  lower case whatever case was read.
+  lower case whatever case was read; a format of another form writes that form, in lower case.
 - **Order with `Uuids.OCTET_ORDER`.** `UUID.compareTo`, the natural order, compares each 64-bit half as a signed
   number, and cannot be changed: it puts `80000000-0000-0000-0000-000000000000` before
   `7fffffff-ffff-ffff-ffff-ffffffffffff`, where the text and the octets put it after. A sort, a `TreeMap`, a
@@ -420,7 +468,8 @@ The text is read by index and never copied short of a refusal, so a whole text, 
 A refusal thrown over octets costs 16 bytes more, the `CharSequence` it is handed. A format's refusal that answers an
 exception it holds allocates nothing, but the view of the octets over a `byte[]`, 16 bytes. A format's write allocates
 nothing: of a `UUID`, of its halves or of a `String`, into a `StringBuilder` with room for the 36 characters or into a
-`byte[]`. A refused write of a `UUID` or of its halves makes the 32-byte spelling its refusal is handed: a refusal
+`byte[]`. Each figure is the same under `COMPACT` and `BRACED`, of the same text in that form, and the test holds
+each to it. A refused write of a `UUID` or of its halves makes the 32-byte spelling its refusal is handed: a refusal
 that answers an exception it holds allocates that alone, and a thrown one 2,824. `toBytes(uuid, destination, offset)`
 allocates nothing, and `ofBytes(octets, offset)` the `UUID` alone.
 
@@ -440,11 +489,11 @@ layout the figures are of, which is every JDK's default from 21 to 26, so they c
 
 ## Speed
 
-Every form reads the exact 36-character form first: the four hyphens, then the 32 digits through a table of
-ASCII's hexadecimal digits. Anything that is not exactly that falls back to the scan of one character at a time,
-which alone names a refusal's reason and index. `UUID.fromString` is not used: it takes a `String` alone, it builds
-a `UUID` a caller's value function may not want, and off its own fast path it is lenient, taking
-`+1234567-89ab-cdef-0123-456789abcdef`, so its answer is not this grammar's.
+Every read reads its format's exact form first: of `HYPHENATED` the four hyphens, of `BRACED` the braces and the
+hyphens, then the 32 digits through a table of ASCII's hexadecimal digits. Anything that is not exactly that falls back
+to the scan of one character at a time, which alone names a refusal's reason and index. `UUID.fromString` is not used:
+it takes a `String` alone, it builds a `UUID` a caller's value function may not want, and off its own fast path it is
+lenient, taking `+1234567-89ab-cdef-0123-456789abcdef`, so its answer is not this grammar's.
 
 Nanoseconds a call, median of 14 timed runs over two JVMs, cycling through 1,024 distinct version-4 texts, JDK 25.0.2,
 Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one. These were measured of 1.0.0's
@@ -465,11 +514,15 @@ The JDK writes a `UUID`'s text into a `String` of its own faster than a `StringB
 so `append(uuid.toString())` is quicker where a `String` and the `UUID` it is written from are allocations the
 caller can afford.
 
+Timed the same way of the format, on JDK 25.0.2, a read or a write of `COMPACT` or of `BRACED` takes from as long as
+the same call of `HYPHENATED` to 7 ns longer, and a call of `HYPHENATED` as long as it did before the forms.
+
 ## What is not covered
 
 - **No UUID is generated**, of any version: no time-based version (1, 6, 7), no random version (4), no name-based
   version (3, 5) and no custom version (8). There is no clock, no source of randomness and no hashing.
-- **No other text form** is read or written: braces, `urn:uuid:`, the 32-digit form, upper-case output.
+- **No other text form** is read or written than the three: no `urn:uuid:`, no parentheses, no upper-case output,
+  and no format that reads more than one form.
 - **No other byte order.** Microsoft's GUIDs store their first three fields least significant octet first; the RFC
   leaves that outside its scope, and so does this library.
 - **No field but the variant, the version and the time is read.** The clock sequence and node of versions 1 and 6,

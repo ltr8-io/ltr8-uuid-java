@@ -44,7 +44,7 @@ class FormatSurfaceTest {
 
     @Test
     void theFormatHasExactlyTheMembersItsRuleMakes() {
-        assertEquals(Set.of("field STANDARD", "builder()",
+        assertEquals(Set.of("field STANDARD", "field COMPACT", "field BRACED", "builder()",
                 "readUuid(CharSequence)", "readUuid(CharSequence,int,int)", "readUuid(byte[],int,int)",
                 "tryReadUuid(CharSequence)", "tryReadUuid(CharSequence,int,int)", "tryReadUuid(byte[],int,int)",
                 "readValue(CharSequence,UuidValue)", "readValue(CharSequence,int,int,UuidValue)",
@@ -56,8 +56,8 @@ class FormatSurfaceTest {
                 "write(StringBuilder,UUID)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
                 "write(byte[],int,UUID)", "write(byte[],int,long,long)", "isWritable(UUID)", "isWritable(long,long)",
                 "isWritable(CharSequence)",
-                "variants()", "versions()"), PublicSurfaceTest.publicMembers(UuidFormat.class));
-        assertEquals(Set.of("variants(Collection)", "variants(UuidVariant[])", "versions(Collection)",
+                "form()", "variants()", "versions()"), PublicSurfaceTest.publicMembers(UuidFormat.class));
+        assertEquals(Set.of("form(Form)", "variants(Collection)", "variants(UuidVariant[])", "versions(Collection)",
                 "versions(long[])", "readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
                 "validate(UuidOptionRefusal)", "build()"), PublicSurfaceTest.publicMembers(UuidFormat.Builder.class));
     }

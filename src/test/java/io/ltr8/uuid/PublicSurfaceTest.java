@@ -62,7 +62,15 @@ class PublicSurfaceTest {
         assertEquals(Set.of("Uuids", "UuidParserException", "UuidSyntaxException", "UuidSyntaxException$Reason",
                 "UuidVariant", "UuidConstraintException", "UuidConstraintException$Constraint", "UuidValue",
                 "UuidOptionRefusal", "UuidOptionRefusal$Option", "UuidOptionRefusal$Violation", "UuidFormat",
-                "UuidFormat$Builder", "UuidFormat$ReadRefusal", "UuidFormat$WriteRefusal"), exported);
+                "UuidFormat$Builder", "UuidFormat$Form", "UuidFormat$ReadRefusal", "UuidFormat$WriteRefusal"), exported);
+    }
+
+    @Test
+    void theFormIsOneOfThreeInOrderTheDefaultFirst() {
+        assertEquals(Set.of("field HYPHENATED", "field COMPACT", "field BRACED", "values()", "valueOf(String)"),
+                publicMembers(UuidFormat.Form.class));
+        assertEquals(List.of(UuidFormat.Form.HYPHENATED, UuidFormat.Form.COMPACT, UuidFormat.Form.BRACED),
+                List.of(UuidFormat.Form.values()));
     }
 
     @Test

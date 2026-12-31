@@ -23,6 +23,7 @@ import io.ltr8.uuid.UuidFormat.ReadRefusal;
 import io.ltr8.uuid.UuidFormat.WriteRefusal;
 import io.ltr8.uuid.UuidSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,7 +60,7 @@ class UuidParseAllocationTest {
     /** An exception held, of no stack trace, so that a refusal answered with it allocates nothing. */
     private static final RuntimeException ANSWER = new RuntimeException("held", null, false, false) {
     };
-    private static final UuidFormat ANSWERED = UuidFormat.builder().versions(4, 7).readRefusal(new ReadRefusal() {
+    private static final ReadRefusal HELD_READ = new ReadRefusal() {
         @Override
         public RuntimeException syntax(CharSequence text, int from, int to, UuidFormat format, Reason reason, int index) {
             return ANSWER;
@@ -70,7 +71,8 @@ class UuidParseAllocationTest {
                 Constraint constraint, UuidVariant variant, long version) {
             return ANSWER;
         }
-    }).writeRefusal(new WriteRefusal() {
+    };
+    private static final WriteRefusal HELD_WRITE = new WriteRefusal() {
         @Override
         public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
             return ANSWER;
@@ -81,7 +83,9 @@ class UuidParseAllocationTest {
                 UuidVariant variant, long version) {
             return ANSWER;
         }
-    }).build();
+    };
+    private static final UuidFormat ANSWERED = UuidFormat.builder().versions(4, 7).readRefusal(HELD_READ)
+            .writeRefusal(HELD_WRITE).build();
 
     /** An object of one reference, as the view of octets a caller's refusal is handed is, so of its size on any JDK. */
     private record View(byte[] octets) {
@@ -183,6 +187,115 @@ class UuidParseAllocationTest {
             ledger.none(name + " .isWritable", () -> sink = format.isWritable(MOST, LEAST));
             ledger.none(name + " .isWritable of a UUID", () -> sink = format.isWritable(V4_HELD));
         }
+    }
+
+    /**
+     * Each other form allocates what {@link UuidFormat.Form#HYPHENATED} does, in every row {@link #reads},
+     * {@link #refusals} and {@link #writes} hold of it, to the same objects and the same ceilings: its text in its
+     * form, in a buffer, in a {@code StringBuilder}, as octets, refused for a digit and for a constraint.
+     */
+    @Test
+    void eachOtherFormAsTheHyphenated() {
+        for (UuidFormat.Form form : List.of(UuidFormat.Form.COMPACT, UuidFormat.Form.BRACED)) {
+            AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("UuidFormat, " + form);
+            String text = in(form, V4);
+            String inBuffer = "id=" + text + ";";
+            int to = FROM + text.length();
+            StringBuilder builder = new StringBuilder(text);
+            byte[] inOctets = inBuffer.getBytes(StandardCharsets.US_ASCII);
+            String refused = in(form, REFUSED);
+            byte[] refusedOctets = ("id=" + refused + ";").getBytes(StandardCharsets.US_ASCII);
+            String v1 = in(form, V1);
+            byte[] v1Octets = ("id=" + v1 + ";").getBytes(StandardCharsets.US_ASCII);
+            Runnable value = () -> sink = new UUID(MOST, LEAST);
+            Runnable present = () -> sink = Optional.of(new UUID(MOST, LEAST));
+            UuidFormat plain = UuidFormat.builder().form(form).build();
+            UuidFormat v4OrV7 = UuidFormat.builder().form(form).versions(4, 7).build();
+            for (UuidFormat format : new UuidFormat[] {plain, v4OrV7}) {
+                String name = form + (format == plain ? "" : " versions(4, 7)");
+                ledger.noneBeyond(name + " .readUuid", () -> sink = format.readUuid(text), value);
+                ledger.noneBeyond(name + " .readUuid ranged", () -> sink = format.readUuid(inBuffer, FROM, to), value);
+                ledger.noneBeyond(name + " .readUuid StringBuilder", () -> sink = format.readUuid(builder), value);
+                ledger.noneBeyond(name + " .readUuid byte[]", () -> sink = format.readUuid(inOctets, FROM, to), value);
+                ledger.noneBeyond(name + " .tryReadUuid", () -> sink = format.tryReadUuid(text), present);
+                ledger.none(name + " .readValue, a held value", () -> sink = format.readValue(text, HELD));
+                ledger.none(name + " .readValue byte[], a held value", () -> sink = format.readValue(inOctets, FROM, to,
+                        HELD));
+                ledger.noneBeyond(name + " .tryReadValue, a held value", () -> sink = format.tryReadValue(text, HELD),
+                        () -> sink = Optional.of(V4_HELD));
+                ledger.none(name + " .readString of a whole String", () -> sink = format.readString(text));
+                ledger.none(name + " .isValid", () -> sink = format.isValid(text));
+                ledger.none(name + " .isValid ranged", () -> sink = format.isValid(inBuffer, FROM, to));
+                ledger.none(name + " .isValid byte[]", () -> sink = format.isValid(inOctets, FROM, to));
+                ledger.none(name + " .isValid refused", () -> sink = format.isValid(refused));
+                ledger.none(name + " .isValid byte[] refused", () -> sink = format.isValid(refusedOctets, FROM, to));
+                ledger.none(name + " .tryReadUuid refused", () -> sink = format.tryReadUuid(refused));
+                ledger.none(name + " .tryReadString refused", () -> sink = format.tryReadString(refused));
+                ledger.none(name + " .tryReadValue byte[] refused", () -> sink = format.tryReadValue(refusedOctets,
+                        FROM, to, HELD));
+                ledger.none(name + " .write UUID into a StringBuilder with room", () -> {
+                    WRITTEN_BUILDER.setLength(0);
+                    format.write(WRITTEN_BUILDER, V4_HELD);
+                });
+                ledger.none(name + " .write halves into a StringBuilder with room", () -> {
+                    WRITTEN_BUILDER.setLength(0);
+                    format.write(WRITTEN_BUILDER, MOST, LEAST);
+                });
+                ledger.none(name + " .write String into a StringBuilder with room", () -> {
+                    WRITTEN_BUILDER.setLength(0);
+                    format.write(WRITTEN_BUILDER, text);
+                });
+                ledger.none(name + " .write UUID into a byte[]", () -> sink = format.write(WRITTEN, 2, V4_HELD));
+                ledger.none(name + " .write halves into a byte[]", () -> sink = format.write(WRITTEN, 2, MOST, LEAST));
+                ledger.none(name + " .isWritable", () -> sink = format.isWritable(MOST, LEAST));
+                ledger.none(name + " .isWritable of a UUID", () -> sink = format.isWritable(V4_HELD));
+            }
+            ledger.none(form + " versions(4, 7) .isValid constraint refused", () -> sink = v4OrV7.isValid(v1));
+            ledger.none(form + " versions(4, 7) .tryReadUuid constraint refused", () -> sink = v4OrV7.tryReadUuid(v1));
+            ledger.none(form + " versions(4, 7) .isValid byte[] constraint refused",
+                    () -> sink = v4OrV7.isValid(v1Octets, FROM, to));
+            UuidFormat answered = ConfigurableFormatTest.options(ANSWERED).form(form).readRefusal(HELD_READ)
+                    .writeRefusal(HELD_WRITE).build();
+            // Each call made once, outside the measure, since a lambda that captures is made anew where it is written.
+            Runnable readRefused = () -> answered.readUuid(refused);
+            Runnable readConstraint = () -> answered.readUuid(v1);
+            Runnable readOctets = () -> answered.readUuid(refusedOctets, FROM, to);
+            Runnable readOctetsConstraint = () -> answered.readUuid(v1Octets, FROM, to);
+            Runnable writeConstraint = () -> answered.write(WRITTEN_BUILDER, 0L, 0L);
+            Runnable writeOctetsConstraint = () -> answered.write(WRITTEN, 2, 0L, 0L);
+            Runnable writeRefused = () -> answered.write(WRITTEN_BUILDER, refused);
+            Runnable writeText = () -> answered.write(WRITTEN_BUILDER, v1);
+            Runnable view = () -> sink = new View(refusedOctets);
+            Runnable spelling = () -> sink = new Spelling(0L, 0L);
+            ledger.none(form + " answered .readUuid refused, a held exception", () -> refuse(readRefused));
+            ledger.none(form + " answered .readUuid constraint refused, a held exception", () -> refuse(readConstraint));
+            ledger.noneBeyond(form + " answered .readUuid byte[] refused, a held exception", () -> refuse(readOctets),
+                    view);
+            ledger.noneBeyond(form + " answered .readUuid byte[] constraint refused, a held exception",
+                    () -> refuse(readOctetsConstraint), view);
+            ledger.noneBeyond(form + " answered .write constraint refused, a held exception, the spelling",
+                    () -> refuse(writeConstraint), spelling);
+            ledger.noneBeyond(form + " answered .write byte[] constraint refused, a held exception, the spelling",
+                    () -> refuse(writeOctetsConstraint), spelling);
+            ledger.none(form + " answered .write String refused, a held exception", () -> refuse(writeRefused));
+            ledger.none(form + " answered .write String constraint refused, a held exception, handed what was found",
+                    () -> refuse(writeText));
+            ledger.throwsAtMost(form + " .readUuid refused", UuidSyntaxException.class,
+                    () -> sink = plain.readUuid(refused), 2880);
+            ledger.throwsAtMost(form + " versions(4, 7) .readUuid constraint refused", UuidConstraintException.class,
+                    () -> sink = v4OrV7.readUuid(v1), 2792);
+            ledger.throwsAtMost(form + " .readUuid byte[] refused", UuidSyntaxException.class,
+                    () -> sink = plain.readUuid(refusedOctets, FROM, to), 2896);
+            ledger.throwsAtMost(form + " versions(4, 7) .readUuid byte[] constraint refused",
+                    UuidConstraintException.class, () -> sink = v4OrV7.readUuid(v1Octets, FROM, to), 2808);
+            ledger.throwsAtMost(form + " versions(4, 7) .write constraint refused", UuidConstraintException.class,
+                    () -> v4OrV7.write(WRITTEN_BUILDER, 0L, 0L), 2792 + 32);
+        }
+    }
+
+    /** The hyphenated {@code text} in {@code form}. */
+    private static String in(UuidFormat.Form form, String text) {
+        return form == UuidFormat.Form.COMPACT ? text.replace("-", "") : "{" + text + "}";
     }
 
     /** The 16 octets written into the caller's array, and read from it, allocate nothing but the {@code UUID}. */

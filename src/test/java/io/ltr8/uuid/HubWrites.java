@@ -265,22 +265,31 @@ final class HubWrites {
     static final class Answering implements UuidFormat.WriteRefusal {
         private final String text;
         private final UUID uuid;
+        private final UuidFormat.Form form;
 
-        Answering(String text, UUID uuid) {
+        /** Of the text a refusal is to be handed, the value it names, and the form of the format that writes it. */
+        Answering(String text, UUID uuid, UuidFormat.Form form) {
             this.text = text;
             this.uuid = uuid;
+            this.form = form;
         }
 
         @Override
         public RuntimeException syntax(CharSequence text, UuidFormat format, Reason reason, int index) {
-            return new Answered(Answer.refused(Kind.SYNTAX, reason.name(), index));
+            return new Answered(Answer.refused(Kind.SYNTAX, reason.name() + ofForm(format), index));
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, UuidFormat format, Constraint constraint,
                 UuidVariant variant, long version) {
-            return new Answered(Answer.refused(Kind.CONSTRAINT, constraint.name() + handed(text, variant, version),
-                    null));
+            return new Answered(Answer.refused(Kind.CONSTRAINT, constraint.name() + handed(text, variant, version)
+                    + ofForm(format), null));
+        }
+
+        /** Empty where the refusal is handed a format of the form, else what it was. */
+        private String ofForm(UuidFormat format) {
+            return format.form() == form ? "" : " (handed a format of the form " + format.form() + ", expected "
+                    + form + ")";
         }
 
         /** Empty where the refusal is handed the text and the value's variant and version bits, else what it was. */
@@ -339,10 +348,24 @@ final class HubWrites {
             "caller's refusal write(StringBuilder, long, long)", "caller's refusal write(byte[], int, UUID)",
             "caller's refusal write(byte[], int, long, long)", "isWritable(UUID)", "isWritable(long, long)");
 
-    /** The plain writes, of {@code UUID.toString} and {@link UuidFormat#STANDARD}, asked of a case of no options. */
+    /**
+     * The plain writes asked of a case of no options, of {@code UUID.toString} and of the constant of the case's form,
+     * named with the constant's name in place of {@code STANDARD}.
+     */
     static final List<String> PLAIN = List.of("UUID.toString", "STANDARD.write(StringBuilder, UUID)",
             "STANDARD.write(StringBuilder, long, long)", "STANDARD.write(byte[], int, UUID)",
             "STANDARD.write(byte[], int, long, long)", "STANDARD.isWritable(UUID)", "STANDARD.isWritable(long, long)");
+
+    /** The name of the constant of {@code form}: the format of it and no other option. */
+    static String constantName(UuidFormat.Form form) {
+        return form == UuidFormat.Form.HYPHENATED ? "STANDARD" : form.name();
+    }
+
+    /** {@link #PLAIN}, of the constant of the case's form. */
+    private static List<String> plain(Case c) {
+        String name = constantName(HubVectorsTest.form(c));
+        return PLAIN.stream().map(n -> n.replace("STANDARD", name)).toList();
+    }
 
     /** The write of a text, through each refusal, and its check. */
     static final List<String> TEXT = List.of("write(StringBuilder, String)",
@@ -378,8 +401,8 @@ final class HubWrites {
     static final List<String> BUILDS = List.of("build", "build, the other overloads");
 
     /** The options each format built answers. */
-    static final List<String> ACCESSORS = List.of("variants()", "versions()", "the other overloads, variants()",
-            "the other overloads, versions()");
+    static final List<String> ACCESSORS = List.of("variants()", "versions()", "form()",
+            "the other overloads, variants()", "the other overloads, versions()", "the other overloads, form()");
 
     /** The functions of {@link Uuids} over a value read, each compared with a member of {@code accepted}. */
     static final List<String> VALUES = List.of("Uuids.variant", "Uuids.version", "Uuids.timestampField",
@@ -403,7 +426,7 @@ final class HubWrites {
         if (shape == Shape.VALUE) {
             WRITES.forEach(n -> names.add("value: " + n));
             if (c.options() == null) {
-                PLAIN.forEach(n -> names.add("plain: " + n));
+                plain(c).forEach(n -> names.add("plain: " + n));
             }
             return names;
         }
@@ -421,7 +444,7 @@ final class HubWrites {
             WRITES.forEach(n -> names.add("written: " + n));
             names.add("written: read back");
             if (c.options() == null) {
-                PLAIN.forEach(n -> names.add("plain: " + n));
+                plain(c).forEach(n -> names.add("plain: " + n));
                 names.add("plain: read back");
             }
         } else if (shape == Shape.CONSTRAINT) {

@@ -63,7 +63,7 @@ class ConfigurableFormatTest {
 
     /** A builder of {@code format}'s options, to give other refusals with them. */
     static UuidFormat.Builder options(UuidFormat format) {
-        UuidFormat.Builder options = UuidFormat.builder();
+        UuidFormat.Builder options = UuidFormat.builder().form(format.form());
         format.variants().ifPresent(options::variants);
         format.versions().ifPresent(options::versions);
         return options;
