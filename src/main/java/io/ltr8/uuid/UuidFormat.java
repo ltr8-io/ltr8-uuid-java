@@ -90,7 +90,10 @@ public final class UuidFormat {
     private static final int QUIET = 1;
     private static final int WRITE = 2;
 
-    /** The format of every UUID in RFC 9562's text, {@link Form#HYPHENATED}: no option set, and the library's refusals. */
+    /**
+     * The format of every UUID in RFC 9562's text, {@link Form#HYPHENATED}: no option set, and the library's refusals.
+     * Each form has one length, so a format has no option of a length, and this one no default bound.
+     */
     public static final UuidFormat STANDARD = builder().build();
 
     /** The format of every UUID in {@link Form#COMPACT}, the 32 digits, and no other option set. */
